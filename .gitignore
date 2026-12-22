@@ -1,0 +1,27 @@
+# dependencies and build output
+node_modules/
+.next/
+out/
+dist/
+coverage/
+cdk.out/
+*.tsbuildinfo
+
+# secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*credentials*.csv
+*accessKeys*.csv
+.aws/
+
+# local state
+.DS_Store
+*.log
+*.zip
+.vscode/
+.idea/
+test-results/
+playwright-report/
