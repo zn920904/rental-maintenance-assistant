@@ -68,6 +68,21 @@ The model's answer is checked against the schema after the call, because the sch
 
 Known limits: the conversation comes from the client, so earlier assistant messages can be forged. How often the model picks the right category has not been measured yet.
 
+## Streaming the intake
+
+`POST /api/intake/stream` sends the same answer as events: `partial` (text only), `final` (checked), `error` (only for a bug on our side). Both routes run the same decision code.
+
+| Decision | Reason |
+|---|---|
+| Text of an emergency is never sent early | It is the model's own safety advice. The tenant must see only the reviewed text |
+| A question over the limit is not sent early | It would appear and then be replaced by the form |
+| A model failure ends with `final` and the plain form, not with `error` | The tenant can go on; there is nothing to try again |
+| Bad requests are refused before the stream starts | Afterwards the status 200 has already been sent |
+| Leaving cancels the model call and is logged as information | Nobody reads the answer, and an alarm must not ring for it |
+| A ticket brief is not cancelled | It is stored, so the next reader uses it without paying again |
+
+`AI_OUTPUT_MODE` decides whether the text really arrives word by word. With `jsonTool`, the default, the provider collects the answer and passes it on in one piece. With `outputFormat` it streams, but whether the chosen model then follows the schema well enough has to be measured first.
+
 ## Prompts
 
 A prompt is composed from small named parts in a fixed order: who, to whom, the task, the ground rules, the style. The dangers and the ground rules are the same words in every prompt.

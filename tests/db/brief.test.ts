@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 import { GET } from "@/app/api/tickets/[ticketId]/brief/route";
 import * as config from "@/config/env";
+import { briefStore } from "@/db/briefs";
 import { db } from "@/db/client";
 import { ticketBriefs } from "@/db/schema";
 import { submitReport } from "@/db/tickets";
@@ -37,7 +38,9 @@ test("writes a brief, stores it once and reuses it", async () => {
 
 test("two first requests at the same moment both succeed and store one brief", async () => {
   const { ticketId } = await newTicket();
-  const both = await Promise.all([brief(ticketId), brief(ticketId)]);
+  // Neither request finds a stored brief, as if they had arrived together.
+  vi.spyOn(briefStore, "find").mockResolvedValue(undefined);
+  const both = [await brief(ticketId), await brief(ticketId)];
   expect(both.map((r) => r.status)).toEqual([200, 200]);
   expect(await db().$count(ticketBriefs, eq(ticketBriefs.ticketId, ticketId))).toBe(1);
 });

@@ -1,4 +1,5 @@
 import "server-only";
+import { CancelledError } from "@/domain/errors";
 import { safetyInstructions, triage, type SafetyAnswers } from "@/domain/triage";
 import { MAX_DESCRIPTION, type Category, type Jurisdiction, type Trigger } from "@/domain/types";
 import { ask, type Usage } from "./ask";
@@ -37,12 +38,19 @@ export type IntakeResult = {
 const HISTORY_LIMIT = 30;
 const MAX_QUESTIONS = 3;
 
+type Options = {
+  onAiFailure: (err: AiCallError) => void;
+  // Receives the assistant's message while it is being written.
+  onText?: (message: string) => void;
+  signal?: AbortSignal;
+  now?: Date;
+};
+
 // Decides the next step of a repair request. It stores nothing.
 export async function runIntake(
   input: IntakeInput,
   getChat: () => Promise<ChatModel>,
-  onAiFailure: (err: AiCallError) => void,
-  now = new Date(),
+  { onAiFailure, onText, signal, now = new Date() }: Options,
 ): Promise<IntakeResult> {
   const { messages, safety, home } = input;
   // The tenant's own words become the record, not the model's summary of them.
@@ -64,10 +72,13 @@ export async function runIntake(
   }
 
   const form: IntakeTurn = { kind: "form", report: { category: null, description, safety } };
+  const mayAsk = messages.filter((m) => m.role === "assistant").length < MAX_QUESTIONS;
+  const onPartial = onText && previewOf(mayAsk ? ["question", "draft"] : ["draft"], onText);
   let answer: Awaited<ReturnType<typeof askModel>>;
   try {
-    answer = await askModel(messages, await getChat());
+    answer = await askModel(messages, await getChat(), { signal, onPartial });
   } catch (err) {
+    if (signal?.aborted) throw new CancelledError();
     const failure = toAiCallError(err);
     if (!(failure instanceof AiCallError)) throw failure;
     // A repair request must not depend on a model being available.
@@ -85,13 +96,9 @@ export async function runIntake(
     usage,
   });
   switch (turn.kind) {
-    case "question": {
-      const asked = messages.filter((m) => m.role === "assistant").length;
-      if (asked >= MAX_QUESTIONS) {
-        return { turn: form, decidedBy: "fallback", modelId, promptVersion, usage };
-      }
-      return byModel(turn);
-    }
+    case "question":
+      if (mayAsk) return byModel(turn);
+      return { turn: form, decidedBy: "fallback", modelId, promptVersion, usage };
     case "draft": {
       const { message, location, problem, category } = turn;
       return byModel({ kind: "draft", message, location, problem, report: { category, description, safety } });
@@ -112,6 +119,18 @@ export async function runIntake(
   }
 }
 
+// Passes on the message only when the finished turn will show it as well. The kind comes first
+// in the answer. Text of an emergency is held back: tenants see reviewed safety advice only.
+function previewOf(kinds: string[], onText: (message: string) => void) {
+  let last = "";
+  return (partial: unknown) => {
+    const { kind, message } = (partial as { turn?: { kind?: string; message?: unknown } }).turn ?? {};
+    if (!kind || !kinds.includes(kind) || typeof message !== "string" || message === last) return;
+    last = message;
+    onText(message);
+  };
+}
+
 function emergency(
   { category, triggers }: { category: Category; triggers: Trigger[] },
   description: string,
@@ -126,7 +145,11 @@ function emergency(
   };
 }
 
-async function askModel(messages: IntakeMessage[], chat: ChatModel) {
+async function askModel(
+  messages: IntakeMessage[],
+  chat: ChatModel,
+  options: { signal?: AbortSignal; onPartial?: (partial: unknown) => void },
+) {
   const recent = messages.slice(-HISTORY_LIMIT);
   // Bedrock rejects a conversation that starts with the assistant, such as our own greeting.
   const conversation = recent.slice(recent.findIndex((m) => m.role === "tenant"));
@@ -138,6 +161,7 @@ async function askModel(messages: IntakeMessage[], chat: ChatModel) {
     })),
     schema: ModelOutput,
     maxOutputTokens: 500,
+    ...options,
   });
   return { turn: output.turn, modelId: chat.modelId, usage };
 }

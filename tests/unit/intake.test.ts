@@ -17,7 +17,7 @@ const assistant = (text: string): IntakeMessage => ({ role: "assistant", text })
 async function run(messages: IntakeMessage[], chat: ChatModel, { safety = SAFE, now = WINTER } = {}) {
   const failures: AiCallError[] = [];
   const home = { jurisdiction: "US-CA" as const, timeZone: "America/Los_Angeles" };
-  const result = await runIntake({ messages, safety, home }, async () => chat, (f) => failures.push(f), now);
+  const result = await runIntake({ messages, safety, home }, async () => chat, { onAiFailure: (f) => failures.push(f), now });
   return { ...result, failures: failures.map((f) => f.toLog()) };
 }
 
@@ -136,7 +136,7 @@ describe("a tenant can always report, whatever the model does", () => {
     const { turn } = await fresh.runIntake(
       { messages: [tenant("call 555-0100")], safety: SAFE, home },
       async () => chat,
-      failed,
+      { onAiFailure: failed },
     );
     expect(turn).toEqual(FORM);
     expect(failed.mock.calls[0][0]).toMatchObject({ reason: "timeout" });

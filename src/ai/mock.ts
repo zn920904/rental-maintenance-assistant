@@ -1,3 +1,4 @@
+import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import type { Category } from "@/domain/types";
 import type { BriefOutput, ModelTurn } from "./output";
@@ -12,21 +13,41 @@ export function createMockModel() {
     provider: "mock",
     modelId: MOCK_MODEL_ID,
     doGenerate: async (options) => {
-      const words = userText(options);
-      const text = JSON.stringify(wantsBrief(options) ? scriptedBrief(words) : { turn: scriptedTurn(words) });
-      const inputTokens = Math.ceil(JSON.stringify(options.prompt).length / 4);
-      const outputTokens = Math.ceil(text.length / 4);
+      const { text, ...end } = answer(options);
+      return { content: [{ type: "text", text }], ...end, warnings: [] };
+    },
+    doStream: async (options) => {
+      const { text, ...end } = answer(options);
+      const pieces = text.match(/[^]{1,12}/g) ?? [];
       return {
-        content: [{ type: "text", text }],
-        finishReason: { unified: "stop", raw: "end_turn" },
-        usage: {
-          inputTokens: { total: inputTokens, noCache: inputTokens, cacheRead: 0, cacheWrite: 0 },
-          outputTokens: { total: outputTokens, text: outputTokens, reasoning: 0 },
-        },
-        warnings: [],
+        stream: simulateReadableStream({
+          chunkDelayInMs: 40,
+          chunks: [
+            { type: "stream-start", warnings: [] },
+            { type: "text-start", id: "1" },
+            ...pieces.map((delta) => ({ type: "text-delta" as const, id: "1", delta })),
+            { type: "text-end", id: "1" },
+            { type: "finish", ...end },
+          ],
+        }),
       };
     },
   });
+}
+
+function answer(options: CallOptions) {
+  const words = userText(options);
+  const text = JSON.stringify(wantsBrief(options) ? scriptedBrief(words) : { turn: scriptedTurn(words) });
+  const inputTokens = Math.ceil(JSON.stringify(options.prompt).length / 4);
+  const outputTokens = Math.ceil(text.length / 4);
+  return {
+    text,
+    finishReason: { unified: "stop" as const, raw: "end_turn" },
+    usage: {
+      inputTokens: { total: inputTokens, noCache: inputTokens, cacheRead: 0, cacheWrite: 0 },
+      outputTokens: { total: outputTokens, text: outputTokens, reasoning: 0 },
+    },
+  };
 }
 
 const CATEGORY_WORDS: [Category, RegExp][] = [
@@ -56,7 +77,7 @@ function scriptedTurn(text: string): ModelTurn {
   }
   return {
     kind: "draft",
-    message: "[mock] Is this right?",
+    message: "[mock] I have prepared a report for the repair team. Is everything right?",
     category,
     location: /kitchen|bathroom|bedroom/i.exec(text)?.[0].toLowerCase() ?? null,
     problem: text.slice(0, 200),

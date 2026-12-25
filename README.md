@@ -11,6 +11,7 @@ A service that turns a tenant's repair request into one ticket with a severity, 
 - **Reporting never depends on the model.** If the model is slow, down or gives an invalid answer, the tenant gets the plain form.
 - **Each audience sees its own facts.** A vendor's brief is written from text without phone numbers, email addresses and access codes. They are removed before the model is called.
 - **Prompts are reviewed like code.** Every prompt is a file in `tests/unit/prompts`, so a change shows up as a diff, and every answer names the prompt version behind it.
+- **A tenant who leaves stops the model call.** The intake can stream its answer, and text is shown early only if the checked answer will show it too.
 - **One problem, one ticket.** A retried request is stored once. A second report of the same problem is matched to the open ticket, even when two people send it at the same moment.
 - **Deadlines are data.** Rules for California and Alabama sit next to company policy. The earliest one wins, and the ticket keeps a copy of the rule that was used.
 - **Logs hold identifiers only**, never what a tenant wrote.
@@ -60,6 +61,7 @@ The answers come from a mock model and start with `[mock]`. To use Claude on Ama
 | Method and path | Does | Answers |
 |---|---|---|
 | `POST /api/intake` | Next step of a conversation: `question`, `draft`, `emergency` or `form`. Stores nothing | 200 |
+| `POST /api/intake/stream` | The same answer as Server-Sent Events: `partial` text, then `final` | 200 |
 | `POST /api/reports` | Reports a problem | 201 stored, 200 retry, 409 possible duplicate |
 | `GET /api/tickets/:id` | Ticket with deadlines, reports and history | 200 |
 | `GET /api/tickets/:id/brief?audience=manager` or `vendor` | Facts for this audience and a summary of all reports. Needs `STAFF_PREVIEW=true` until there is a sign-in | 200, 403 |

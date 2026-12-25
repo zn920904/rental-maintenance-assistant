@@ -48,6 +48,12 @@ importers:
       '@next/env':
         specifier: 16.5.3
         version: 16.5.3
+      '@smithy/eventstream-codec':
+        specifier: ^4.5.2
+        version: 4.5.2
+      '@smithy/util-utf8':
+        specifier: ^4.5.2
+        version: 4.5.2
       '@types/node':
         specifier: ^24.19.5
         version: 24.19.5

@@ -26,9 +26,9 @@ export class Problem extends Error {
     super(detail ?? code);
   }
 
-  toResponse(req: Request, requestId: string, headers: Record<string, string> = {}) {
+  toBody(req: Request, requestId: string) {
     const [status, title] = PROBLEMS[this.code];
-    const body = {
+    return {
       ...this.extra,
       type: `urn:rental-maintenance:problem:${this.code}`,
       title,
@@ -37,8 +37,12 @@ export class Problem extends Error {
       instance: new URL(req.url).pathname,
       requestId,
     };
+  }
+
+  toResponse(req: Request, requestId: string, headers: Record<string, string> = {}) {
+    const body = this.toBody(req, requestId);
     return Response.json(body, {
-      status,
+      status: body.status,
       headers: { ...headers, "Content-Type": "application/problem+json", "x-request-id": requestId },
     });
   }

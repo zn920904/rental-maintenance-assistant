@@ -10,6 +10,9 @@ const EnvSchema = z
     BEDROCK_MODEL_ID: z.string().min(1).default("us.anthropic.claude-haiku-4-5-20251001-v1:0"),
     // Short, because the tenant can continue with the plain form.
     AI_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
+    // jsonTool: reliable, but the answer arrives in one piece. outputFormat: arrives word by word,
+    // but not every model follows the schema as well.
+    AI_OUTPUT_MODE: z.enum(["jsonTool", "outputFormat"]).default("jsonTool"),
     // Shows manager and vendor briefs without a sign-in.
     STAFF_PREVIEW: z.stringbool().default(false),
   })

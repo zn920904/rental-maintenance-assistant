@@ -1,4 +1,6 @@
 import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
+import { EventStreamCodec } from "@smithy/eventstream-codec";
+import { fromUtf8, toUtf8 } from "@smithy/util-utf8";
 import type { ChatModel } from "@/ai/model";
 
 type Sent = {
@@ -14,6 +16,7 @@ type Sent = {
 // retried and parsed as in production.
 export function fakeBedrock(answer: () => Response | Promise<Response>) {
   const sent: Sent[] = [];
+  const signals: (AbortSignal | null | undefined)[] = [];
   const bedrock = createAmazonBedrock({
     region: "us-west-2",
     accessKeyId: "test",
@@ -21,6 +24,7 @@ export function fakeBedrock(answer: () => Response | Promise<Response>) {
     apiKey: "", // ignore a real key on this computer
     fetch: async (_url, init) => {
       sent.push(JSON.parse(String(init?.body)));
+      signals.push(init?.signal);
       return abortable(answer(), init?.signal);
     },
   });
@@ -29,7 +33,7 @@ export function fakeBedrock(answer: () => Response | Promise<Response>) {
     modelId: "test-model",
     ensureCredentials: async () => {},
   };
-  return { chat, sent };
+  return { chat, sent, signals };
 }
 
 function abortable<T>(value: T | Promise<T>, signal?: AbortSignal | null) {
@@ -59,3 +63,52 @@ export const awsError = (status: number, name: string) =>
     { message: `${name} from the fake server` },
     { status, headers: { "x-amzn-errortype": `${name}:http://internal.amazon.com/`, "retry-after-ms": "5" } },
   );
+
+// Real AWS event-stream frames, made with the codec that the provider uses to read them.
+const codec = new EventStreamCodec(toUtf8, fromUtf8);
+const frame = (headers: Record<string, string>, body: unknown) =>
+  codec.encode({
+    headers: Object.fromEntries(
+      Object.entries(headers).map(([name, value]) => [name, { type: "string" as const, value }]),
+    ),
+    body: fromUtf8(JSON.stringify(body)),
+  });
+const event = (type: string, body: unknown) =>
+  frame({ ":message-type": "event", ":event-type": type, ":content-type": "application/json" }, body);
+export const exception = (type: string) =>
+  frame({ ":message-type": "exception", ":exception-type": type, ":content-type": "application/json" }, { message: "from the fake server" });
+
+type Mode = "jsonTool" | "outputFormat";
+
+// The frames of one streamed answer, five characters of JSON at a time.
+export function turnFrames(turn: unknown, mode: Mode) {
+  const pieces = (JSON.stringify({ turn }).match(/[^]{1,5}/gu) ?? []) as string[];
+  const tool = mode === "jsonTool";
+  return [
+    event("messageStart", { role: "assistant" }),
+    ...(tool
+      ? [event("contentBlockStart", { contentBlockIndex: 0, start: { toolUse: { toolUseId: "t1", name: "json" } } })]
+      : []),
+    ...pieces.map((text) =>
+      event("contentBlockDelta", { contentBlockIndex: 0, delta: tool ? { toolUse: { input: text } } : { text } }),
+    ),
+    event("contentBlockStop", { contentBlockIndex: 0 }),
+    event("messageStop", { stopReason: tool ? "tool_use" : "end_turn" }),
+    event("metadata", { usage: { inputTokens: 700, outputTokens: 60, totalTokens: 760 }, metrics: { latencyMs: 5 } }),
+  ];
+}
+
+// Sends one chunk at a time. With `open`, the connection stays open and nothing more arrives.
+export function streamAnswer(chunks: Uint8Array[], { open = false } = {}) {
+  const rest = [...chunks];
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      const next = rest.shift();
+      if (next) controller.enqueue(next);
+      else if (!open) controller.close();
+      else await new Promise(() => {});
+    },
+  });
+  return new Response(body, { headers: { "content-type": "application/vnd.amazon.eventstream" } });
+}

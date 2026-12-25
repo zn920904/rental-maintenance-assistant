@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { DrizzleQueryError } from "drizzle-orm";
 import {
+  CancelledError,
   NotFoundError,
   PossibleDuplicateError,
   RequestIdReusedError,
@@ -21,14 +22,24 @@ export function route<Ctx>(handler: Handler<Ctx>): Route<Ctx> {
       res.headers.set("x-request-id", requestId);
       return res;
     } catch (err) {
-      const problem = toProblem(err);
-      if (!problem) {
-        const { pathname } = new URL(req.url);
-        console.error(`[${requestId}] ${req.method} ${pathname} failed:`, describeForLog(err));
-      }
-      return (problem ?? new Problem("internal_error")).toResponse(req, requestId);
+      const problem = problemFor(err, req, requestId);
+      // 499 is a convention for "client closed the request". Nobody receives it.
+      return problem ? problem.toResponse(req, requestId) : new Response(null, { status: 499 });
     }
   };
+}
+
+// Logs what went wrong and returns what the client may know; undefined if the client is gone.
+export function problemFor(err: unknown, req: Request, requestId: string): Problem | undefined {
+  const label = `[${requestId}] ${req.method} ${new URL(req.url).pathname}`;
+  if (err instanceof CancelledError) {
+    console.info(`${label} client left, model call cancelled`);
+    return undefined;
+  }
+  const problem = toProblem(err);
+  if (problem) return problem;
+  console.error(`${label} failed:`, describeForLog(err));
+  return new Problem("internal_error");
 }
 
 function toProblem(err: unknown) {

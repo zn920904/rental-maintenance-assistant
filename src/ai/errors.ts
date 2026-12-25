@@ -1,4 +1,4 @@
-import { APICallError, NoObjectGeneratedError, NoOutputGeneratedError, RetryError } from "ai";
+import { APICallError, NoObjectGeneratedError, NoOutputGeneratedError, RetryError, StreamProviderError } from "ai";
 
 export type AiFailureReason =
   | "no_credentials"
@@ -39,6 +39,11 @@ export function toAiCallError(err: unknown): unknown {
     const status = err.statusCode;
     const awsError = err.responseHeaders?.["x-amzn-errortype"]?.split(":")[0];
     return new AiCallError(reasonFor(status), { name: "APICallError", status, awsError });
+  }
+  // Bedrock can also fail after it has started to answer.
+  if (StreamProviderError.isInstance(err)) {
+    const { statusCode: status, type: awsError } = err;
+    return new AiCallError(reasonFor(status), { name: "StreamProviderError", status, awsError });
   }
   if (err instanceof Error) {
     if (err.name === "TimeoutError" || err.name === "AbortError") {

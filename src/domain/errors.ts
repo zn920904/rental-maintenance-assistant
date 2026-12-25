@@ -26,3 +26,10 @@ export class PossibleDuplicateError extends Error {
     super("an open ticket for the same unit and category exists");
   }
 }
+
+// Nobody waits for the answer any more. This is not a failure and must not raise an alarm.
+export class CancelledError extends Error {
+  constructor() {
+    super("cancelled by the client");
+  }
+}
