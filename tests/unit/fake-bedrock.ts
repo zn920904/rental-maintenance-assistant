@@ -5,7 +5,7 @@ import type { ChatModel } from "@/ai/model";
 
 type Sent = {
   system: { text: string }[];
-  messages: { role: string; content: { text: string }[] }[];
+  messages: { role: string; content: { text: string; toolResult?: { content: { text: string }[] } }[] }[];
   toolConfig: {
     tools: { toolSpec: { name: string; inputSchema: { json: Record<string, unknown> } } }[];
     toolChoice: unknown;
@@ -14,7 +14,8 @@ type Sent = {
 
 // The real Bedrock provider with fake keys and a fake network, so requests are built,
 // retried and parsed as in production.
-export function fakeBedrock(answer: () => Response | Promise<Response>) {
+// `answer` gets the number of the call, starting at 1.
+export function fakeBedrock(answer: (call: number) => Response | Promise<Response>) {
   const sent: Sent[] = [];
   const signals: (AbortSignal | null | undefined)[] = [];
   const bedrock = createAmazonBedrock({
@@ -25,7 +26,7 @@ export function fakeBedrock(answer: () => Response | Promise<Response>) {
     fetch: async (_url, init) => {
       sent.push(JSON.parse(String(init?.body)));
       signals.push(init?.signal);
-      return abortable(answer(), init?.signal);
+      return abortable(answer(sent.length), init?.signal);
     },
   });
   const chat: ChatModel = {
@@ -55,6 +56,9 @@ const jsonAnswer = (input: unknown) =>
   converse([{ toolUse: { toolUseId: "t1", name: "json", input } }], "tool_use");
 export const turnAnswer = (turn: unknown) => jsonAnswer({ turn });
 export const briefAnswer = jsonAnswer;
+
+export const toolAnswer = (name: string, input: unknown) =>
+  converse([{ toolUse: { toolUseId: "t1", name, input } }], "tool_use");
 
 export const textAnswer = (text: string) => converse([{ text }], "end_turn");
 
@@ -94,6 +98,21 @@ export function turnFrames(turn: unknown, mode: Mode) {
     ),
     event("contentBlockStop", { contentBlockIndex: 0 }),
     event("messageStop", { stopReason: tool ? "tool_use" : "end_turn" }),
+    event("metadata", { usage: { inputTokens: 700, outputTokens: 60, totalTokens: 760 }, metrics: { latencyMs: 5 } }),
+  ];
+}
+
+// A step that writes the start of a turn and then calls a tool instead of finishing.
+export function textThenToolFrames(turn: unknown, name: string, input: unknown) {
+  const text = JSON.stringify({ turn }).slice(0, 70);
+  return [
+    event("messageStart", { role: "assistant" }),
+    event("contentBlockDelta", { contentBlockIndex: 0, delta: { text } }),
+    event("contentBlockStop", { contentBlockIndex: 0 }),
+    event("contentBlockStart", { contentBlockIndex: 1, start: { toolUse: { toolUseId: "t1", name } } }),
+    event("contentBlockDelta", { contentBlockIndex: 1, delta: { toolUse: { input: JSON.stringify(input) } } }),
+    event("contentBlockStop", { contentBlockIndex: 1 }),
+    event("messageStop", { stopReason: "tool_use" }),
     event("metadata", { usage: { inputTokens: 700, outputTokens: 60, totalTokens: 760 }, metrics: { latencyMs: 5 } }),
   ];
 }

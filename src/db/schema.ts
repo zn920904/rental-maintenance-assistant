@@ -71,10 +71,8 @@ export const tickets = pgTable(
     closedAt: instant("closed_at"),
   },
   (table) => [
-    // Serves the search for a possible duplicate. Closed tickets stay out of the index.
-    index("tickets_open_unit_category_idx")
-      .on(table.unitId, table.category)
-      .where(sql`${table.status} = 'open'`),
+    // Serves the search for a possible duplicate and for recent repairs.
+    index("tickets_unit_category_idx").on(table.unitId, table.category),
     check("tickets_closed_at_matches_status", sql`(${table.status} = 'open') = (${table.closedAt} is null)`),
   ],
 );

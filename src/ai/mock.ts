@@ -3,6 +3,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import type { Category } from "@/domain/types";
 import type { BriefOutput, ModelTurn } from "./output";
 
+
 export const MOCK_MODEL_ID = "mock";
 
 type CallOptions = Parameters<MockLanguageModelV4["doGenerate"]>[0];
@@ -13,20 +14,24 @@ export function createMockModel() {
     provider: "mock",
     modelId: MOCK_MODEL_ID,
     doGenerate: async (options) => {
-      const { text, ...end } = answer(options);
-      return { content: [{ type: "text", text }], ...end, warnings: [] };
+      const { content, ...end } = answer(options);
+      return { content: [content], ...end, warnings: [] };
     },
     doStream: async (options) => {
-      const { text, ...end } = answer(options);
-      const pieces = text.match(/[^]{1,12}/g) ?? [];
+      const { content, ...end } = answer(options);
+      const pieces = content.type === "text" ? (content.text.match(/[^]{1,12}/g) ?? []) : [];
       return {
         stream: simulateReadableStream({
           chunkDelayInMs: 40,
           chunks: [
             { type: "stream-start", warnings: [] },
-            { type: "text-start", id: "1" },
-            ...pieces.map((delta) => ({ type: "text-delta" as const, id: "1", delta })),
-            { type: "text-end", id: "1" },
+            ...(content.type === "text"
+              ? [
+                  { type: "text-start" as const, id: "1" },
+                  ...pieces.map((delta) => ({ type: "text-delta" as const, id: "1", delta })),
+                  { type: "text-end" as const, id: "1" },
+                ]
+              : [content]),
             { type: "finish", ...end },
           ],
         }),
@@ -37,12 +42,20 @@ export function createMockModel() {
 
 function answer(options: CallOptions) {
   const words = userText(options);
-  const text = JSON.stringify(wantsBrief(options) ? scriptedBrief(words) : { turn: scriptedTurn(words) });
+  const lookup = wantsBrief(options) ? undefined : missingLookup(options, words);
+  const content = lookup ?? {
+    type: "text" as const,
+    text: JSON.stringify(
+      wantsBrief(options) ? scriptedBrief(words) : { turn: scriptedTurn(words, foundTickets(options)) },
+    ),
+  };
   const inputTokens = Math.ceil(JSON.stringify(options.prompt).length / 4);
-  const outputTokens = Math.ceil(text.length / 4);
+  const outputTokens = Math.ceil(JSON.stringify(content).length / 4);
   return {
-    text,
-    finishReason: { unified: "stop" as const, raw: "end_turn" },
+    content,
+    finishReason: lookup
+      ? { unified: "tool-calls" as const, raw: "tool_use" }
+      : { unified: "stop" as const, raw: "end_turn" },
     usage: {
       inputTokens: { total: inputTokens, noCache: inputTokens, cacheRead: 0, cacheWrite: 0 },
       outputTokens: { total: outputTokens, text: outputTokens, reasoning: 0 },
@@ -57,7 +70,31 @@ const CATEGORY_WORDS: [Category, RegExp][] = [
   ["heating", /heat|radiator|thermostat/i],
 ];
 
-function scriptedTurn(text: string): ModelTurn {
+const categoryOf = (text: string) => CATEGORY_WORDS.find(([, words]) => words.test(text))?.[0];
+
+// Like the prompt asks: look for tickets once the trade is clear, but only once.
+function missingLookup({ prompt, tools }: CallOptions, text: string) {
+  const category = categoryOf(text);
+  if (!category || !tools?.length || prompt.some((m) => m.role === "tool")) return undefined;
+  return {
+    type: "tool-call" as const,
+    toolCallId: "mock-1",
+    toolName: "findTickets",
+    input: JSON.stringify({ category }),
+  };
+}
+
+type Found = { ref: string; status: string };
+const foundTickets = ({ prompt }: CallOptions): Found[] =>
+  prompt
+    .flatMap((m) => (m.role === "tool" ? m.content : []))
+    .flatMap((part) =>
+      part.type === "tool-result" && part.output.type === "json"
+        ? ((part.output.value as { tickets?: Found[] }).tickets ?? [])
+        : [],
+    );
+
+function scriptedTurn(text: string, [related]: Found[]): ModelTurn {
   // A danger the keyword rules do not know, to try the model's own emergency turn.
   if (/melting/i.test(text)) {
     return {
@@ -67,7 +104,7 @@ function scriptedTurn(text: string): ModelTurn {
       problem: "Something is melting",
     };
   }
-  const category = CATEGORY_WORDS.find(([, words]) => words.test(text))?.[0];
+  const category = categoryOf(text);
   if (!category) {
     return {
       kind: "question",
@@ -77,7 +114,12 @@ function scriptedTurn(text: string): ModelTurn {
   }
   return {
     kind: "draft",
-    message: "[mock] I have prepared a report for the repair team. Is everything right?",
+    message: !related
+      ? "[mock] I have prepared a report for the repair team. Is everything right?"
+      : related.status === "open"
+        ? "[mock] There is already an open ticket. Is this the same problem?"
+        : "[mock] This was repaired a short time ago. Did the problem come back?",
+    relatedTicket: related?.ref ?? null,
     category,
     location: /kitchen|bathroom|bedroom/i.exec(text)?.[0].toLowerCase() ?? null,
     problem: text.slice(0, 200),

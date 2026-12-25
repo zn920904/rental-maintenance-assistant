@@ -68,9 +68,26 @@ The model's answer is checked against the schema after the call, because the sch
 
 Known limits: the conversation comes from the client, so earlier assistant messages can be forged. How often the model picks the right category has not been measured yet.
 
+## Ticket lookup
+
+Before a draft, the model calls `findTickets` with a trade. It gets the open tickets of this home and those resolved in the last 90 days, so it can ask "is this the same problem?" or "did it come back?".
+
+| Decision | Reason |
+|---|---|
+| The home comes from the request and is not an argument of the tool | The model cannot be talked into searching another home |
+| The result has status and age, never a description | A roommate or an earlier tenant may have written it |
+| The model sees short names such as `T1` | An invented ticket is noticed and dropped, while a wrong id could look real |
+| The related ticket is a suggestion in the draft | The tenant decides whether it is the same problem; joining the wrong ticket could hide a repair |
+| At most three steps, counting the answer | Lookup and answer need two, and one is left for a second lookup or a corrected mistake. Each step is a paid call |
+| A failed search returns "not available" | The report matters more than the lookup, and a database error contains the query and its values |
+
+A tool costs one extra model call. Homes usually have few tickets, so putting them into the first request may be cheaper. That has to be measured with the real model.
+
+Known limit: a home has no tenancy dates yet, so a new tenant can see that something was repaired before they moved in, but not what was written.
+
 ## Streaming the intake
 
-`POST /api/intake/stream` sends the same answer as events: `partial` (text only), `final` (checked), `error` (only for a bug on our side). Both routes run the same decision code.
+`POST /api/intake/stream` sends the same answer as events: `partial` (text only), `reset` (forget the text so far), `final` (checked), `error` (only for a bug on our side). Both routes run the same decision code.
 
 | Decision | Reason |
 |---|---|

@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, afterEach, expect, test, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, test, vi } from "vitest";
 import { POST } from "@/app/api/intake/route";
 import { POST as report } from "@/app/api/reports/route";
 import { AiCallError } from "@/ai/errors";
 import * as model from "@/ai/model";
 import { db } from "@/db/client";
-import { newUnit, SAFE } from "./homes";
+import * as store from "@/db/tickets";
+import { fakeBedrock, toolAnswer, turnAnswer } from "../unit/fake-bedrock";
+import { newUnit, reportFor, SAFE } from "./homes";
 
 afterAll(() => db().$client.end());
 afterEach(() => {
@@ -62,4 +64,61 @@ test("404 for an unknown unit, 422 when there is nothing to answer", async () =>
   expect((await say("tap", { unitId: randomUUID() })).status).toBe(404);
   expect((await say("tap", { messages: [] })).status).toBe(422);
   expect((await say("tap", { messages: [{ role: "assistant", text: "Hi" }] })).status).toBe(422);
+});
+
+describe("tickets that already exist in the home", () => {
+  const { submitReport, closeTicket, relatedTickets } = store;
+  const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+
+  test("an open ticket is suggested, and joining it opens no second one", async () => {
+    const unitId = await newUnit();
+    const { ticketId } = await submitReport(reportFor(unitId, { description: "Leak, call 555-0100" }));
+    const answer = await (await say("The kitchen tap drips", { unitId })).json();
+    expect(answer).toMatchObject({
+      turn: { relatedTicket: { id: ticketId, status: "open" } },
+      toolsUsed: ["findTickets"],
+      steps: 2,
+    });
+    // Another person wrote the first report.
+    expect(JSON.stringify(answer)).not.toContain("555-0100");
+
+    const body = { unitId, clientRequestId: randomUUID(), ...answer.turn.report, sameAs: ticketId };
+    const { ticket } = await (await report(post(body), {})).json();
+    expect(ticket.id).toBe(ticketId);
+    expect(ticket.reports).toHaveLength(2);
+  });
+
+  test("only this home, this trade, and open or recently resolved", async () => {
+    const unitId = await newUnit();
+    const open = (change = {}, at = new Date()) => submitReport(reportFor(unitId, { sameAs: "none", ...change }), at);
+    const old = await open({}, daysAgo(200));
+    await closeTicket(old.ticketId, "resolved", daysAgo(120));
+    const recent = await open({}, daysAgo(60));
+    await closeTicket(recent.ticketId, "resolved", daysAgo(50));
+    const cancelled = await open({}, daysAgo(10));
+    await closeTicket(cancelled.ticketId, "cancelled", daysAgo(9));
+    const longOpen = await open({}, daysAgo(300));
+    await open({ category: "appliance" });
+    await submitReport(reportFor(await newUnit()));
+
+    const found = await relatedTickets(unitId, "plumbing");
+    expect(found.map((t) => t.id)).toEqual([longOpen.ticketId, recent.ticketId]);
+    expect(Object.keys(found[0]).sort()).toEqual(["closedAt", "id", "openedAt", "status"]);
+  });
+
+  test("a failed search is kept from the model and the log, and the draft still arrives", async () => {
+    vi.spyOn(store, "relatedTickets").mockRejectedValue(new Error("select ... 555-0100"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const draft = { kind: "draft", message: "OK?", category: "plumbing", location: null, problem: "Tap", relatedTicket: null };
+    const { chat, sent } = fakeBedrock((call) =>
+      call === 1 ? toolAnswer("findTickets", { category: "plumbing" }) : turnAnswer(draft),
+    );
+    vi.spyOn(model, "getChatModel").mockResolvedValue(chat);
+    const { turn } = await (await say("The kitchen tap drips")).json();
+    expect(turn).toMatchObject({ kind: "draft", relatedTicket: null });
+    expect(JSON.stringify(sent[1])).toContain("available");
+    expect(JSON.stringify(sent[1])).not.toContain("555-0100");
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(log.mock.calls)).not.toContain("555-0100");
+  });
 });

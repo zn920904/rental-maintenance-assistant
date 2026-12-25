@@ -28,6 +28,12 @@ export const DraftTurn = z.object({
   // Required and nullable: models skip optional fields, but null is an explicit answer.
   location: z.string().trim().min(1).max(80).nullable().describe("Room or fixture, or null if unknown"),
   problem,
+  // Generous: a wrong ref is dropped later and must not cost the tenant the whole draft.
+  relatedTicket: z
+    .string()
+    .max(100)
+    .nullable()
+    .describe("The ref of a found ticket that seems to be about the same problem, or null"),
 });
 
 export const EmergencyTurn = z.object({

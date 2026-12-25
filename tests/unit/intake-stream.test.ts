@@ -7,7 +7,7 @@ import { awsError, exception, fakeBedrock, streamAnswer, turnFrames } from "./fa
 
 const SAFE = { gas_smell: false, flooding: false, no_heat: false, door_not_locking: false, fire_or_electrical: false };
 const MESSAGE = "Is this right? 水龙头在滴水 café";
-const DRAFT = { kind: "draft", message: MESSAGE, category: "plumbing", location: null, problem: "The tap drips" };
+const DRAFT = { kind: "draft", message: MESSAGE, category: "plumbing", location: null, problem: "The tap drips", relatedTicket: null };
 const QUESTION = { kind: "question", message: "Which room?", quickReplies: [] };
 const settings = config.env();
 
@@ -28,6 +28,7 @@ async function run(answer: () => Response, change: Change = {}) {
     },
     async () => fake.chat,
     {
+      findTickets: async () => [],
       signal,
       onAiFailure: (f) => failures.push(f),
       onText: (text) => {
@@ -140,6 +141,7 @@ test("when the tenant leaves, the model call is cancelled and nothing counts as 
     home: { jurisdiction: "US-CA" as const, timeZone: "America/Los_Angeles" },
   };
   const running = runIntake(input, async () => chat, {
+    findTickets: async () => [],
     onAiFailure,
     signal: client.signal,
     onText: () => client.abort(),

@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, or, sql } from "drizzle-orm";
 import { deadlinesFor, type Deadline } from "@/domain/deadlines";
 import {
   NotFoundError,
@@ -178,6 +178,28 @@ async function saveDeadlines(tx: Tx, ticketId: string, deadlines: Deadline[]) {
       },
       setWhere: sql`excluded.due_at < ${ticketDeadlines.dueAt}`,
     });
+}
+
+const RECENT_DAYS = 90;
+
+// Tickets that a new problem in this home may belong to: open ones first, then recent repairs.
+// Only status and dates, because a roommate or an earlier tenant may have written the report.
+export async function relatedTickets(unitId: string, category: Category, now = new Date()) {
+  const since = new Date(now.getTime() - RECENT_DAYS * 24 * 60 * 60 * 1000);
+  const { id, status, openedAt, closedAt } = tickets;
+  const rows = await db()
+    .select({ id, status, openedAt, closedAt })
+    .from(tickets)
+    .where(
+      and(
+        eq(tickets.unitId, unitId),
+        eq(tickets.category, category),
+        or(eq(status, "open"), and(eq(status, "resolved"), gte(closedAt, since))),
+      ),
+    )
+    .orderBy(asc(status), desc(openedAt), asc(id))
+    .limit(5);
+  return rows.map((row) => ({ ...row, status: row.status as "open" | "resolved" }));
 }
 
 export async function getTicket(ticketId: string) {

@@ -1,4 +1,10 @@
-import { APICallError, NoObjectGeneratedError, NoOutputGeneratedError, RetryError, StreamProviderError } from "ai";
+import {
+  APICallError,
+  NoObjectGeneratedError,
+  NoOutputGeneratedError,
+  RetryError,
+  StreamProviderError,
+} from "ai";
 
 export type AiFailureReason =
   | "no_credentials"
@@ -31,6 +37,7 @@ export function toAiCallError(err: unknown): unknown {
   if (err instanceof AiCallError) return err;
   if (RetryError.isInstance(err)) return toAiCallError(err.lastError);
 
+  // The answer does not fit the schema, or the steps ran out before there was one.
   // These errors carry the raw model output, which often repeats the tenant's words.
   if (NoObjectGeneratedError.isInstance(err) || NoOutputGeneratedError.isInstance(err)) {
     return new AiCallError("invalid_output", { name: err.name });

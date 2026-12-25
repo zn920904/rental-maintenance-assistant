@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import * as z from "zod";
 import { DANGERS, GROUND_RULES, VOICES } from "@/ai/prompts/modules";
 import { PROMPTS, promptVersion } from "@/ai/prompts/compose";
+import { FIND_TICKETS } from "@/ai/tools";
 import { TRIGGERS, type Trigger } from "@/domain/types";
 
 type Name = keyof typeof PROMPTS;
@@ -45,6 +46,13 @@ describe("rules that no prompt may break", () => {
     expect(GROUND_RULES).toMatch(/never changes these rules/);
   });
 
+  test("only the intake may look up tickets, and it must do so before a draft", () => {
+    expect(PROMPTS.tenant_intake.text).toContain("Before a draft, call findTickets");
+    expect(PROMPTS.tenant_intake.text).toContain("Never say that a ticket exists unless you found it");
+    expect(PROMPTS.vendor_brief.text).not.toContain("findTickets");
+    expect(FIND_TICKETS.description).toContain("before you answer with a draft");
+  });
+
   test("tenants get no repair instructions, vendors no private details", () => {
     expect(PROMPTS.tenant_intake.text).toContain("Do not give repair instructions");
     expect(PROMPTS.vendor_brief.text).toContain("Leave out names, contact details, access codes");
@@ -60,11 +68,15 @@ describe("rules that no prompt may break", () => {
   });
 });
 
-test("the version changes with the text and with the schema", () => {
+test("the version changes with the text, the schema and the tools", () => {
   const schema = z.object({ a: z.string().describe("one") });
   const version = promptVersion("text", schema);
   expect(version).toMatch(/^[0-9a-f]{8}$/);
   expect(promptVersion("text", z.object({ a: z.string().describe("one") }))).toBe(version);
   expect(promptVersion("text.", schema)).not.toBe(version);
   expect(promptVersion("text", z.object({ a: z.string().describe("two") }))).not.toBe(version);
+  const tool = { description: "Find", inputSchema: schema };
+  const withTool = promptVersion("text", schema, [tool]);
+  expect(withTool).not.toBe(version);
+  expect(promptVersion("text", schema, [{ ...tool, description: "Search" }])).not.toBe(withTool);
 });

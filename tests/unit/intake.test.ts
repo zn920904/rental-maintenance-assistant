@@ -8,7 +8,7 @@ import { awsError, fakeBedrock, textAnswer, turnAnswer } from "./fake-bedrock";
 const SAFE = { gas_smell: false, flooding: false, no_heat: false, door_not_locking: false, fire_or_electrical: false };
 const WINTER = new Date("2026-01-15T18:00:00Z");
 const SUMMER = new Date("2026-07-15T18:00:00Z");
-const DRAFT = { kind: "draft", message: "Is this right?", category: "plumbing", location: "kitchen", problem: "The tap drips" };
+const DRAFT = { kind: "draft", message: "Is this right?", category: "plumbing", location: "kitchen", problem: "The tap drips", relatedTicket: null };
 const QUESTION = { kind: "question", message: "Which room?", quickReplies: ["Kitchen", "Bathroom"] };
 
 const tenant = (text: string): IntakeMessage => ({ role: "tenant", text });
@@ -17,7 +17,11 @@ const assistant = (text: string): IntakeMessage => ({ role: "assistant", text })
 async function run(messages: IntakeMessage[], chat: ChatModel, { safety = SAFE, now = WINTER } = {}) {
   const failures: AiCallError[] = [];
   const home = { jurisdiction: "US-CA" as const, timeZone: "America/Los_Angeles" };
-  const result = await runIntake({ messages, safety, home }, async () => chat, { onAiFailure: (f) => failures.push(f), now });
+  const result = await runIntake({ messages, safety, home }, async () => chat, {
+    findTickets: async () => [],
+    onAiFailure: (f) => failures.push(f),
+    now,
+  });
   return { ...result, failures: failures.map((f) => f.toLog()) };
 }
 
@@ -66,6 +70,7 @@ describe("the model proposes, the rules decide", () => {
       message: "Is this right?",
       location: "kitchen",
       problem: "The tap drips",
+      relatedTicket: null,
       report: { category: "plumbing", description: "tap drips since Monday\nkitchen", safety: SAFE },
     });
   });
@@ -136,7 +141,7 @@ describe("a tenant can always report, whatever the model does", () => {
     const { turn } = await fresh.runIntake(
       { messages: [tenant("call 555-0100")], safety: SAFE, home },
       async () => chat,
-      { onAiFailure: failed },
+      { findTickets: async () => [], onAiFailure: failed },
     );
     expect(turn).toEqual(FORM);
     expect(failed.mock.calls[0][0]).toMatchObject({ reason: "timeout" });
@@ -163,13 +168,13 @@ describe("a tenant can always report, whatever the model does", () => {
 });
 
 describe("the request that Bedrock receives", () => {
-  test("one forced tool that carries the schema, with every kind of turn", async () => {
+  test("our tool next to the forced tool that carries the schema, with every kind of turn", async () => {
     const { chat, sent } = fakeBedrock(() => turnAnswer(DRAFT));
     await run([tenant("tap drips")], chat);
     const { tools, toolChoice } = sent[0].toolConfig;
-    expect(tools.map((t) => t.toolSpec.name)).toEqual(["json"]);
+    expect(tools.map((t) => t.toolSpec.name)).toEqual(["findTickets", "json"]);
     expect(toolChoice).toEqual({ any: {} });
-    const schema = tools[0].toolSpec.inputSchema.json as {
+    const schema = tools[1].toolSpec.inputSchema.json as {
       properties: { turn: { anyOf: { properties: { kind: { const: string } } }[] } };
     };
     expect(schema.properties.turn.anyOf.map((v) => v.properties.kind.const)).toEqual([

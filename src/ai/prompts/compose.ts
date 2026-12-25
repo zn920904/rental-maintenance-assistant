@@ -1,21 +1,28 @@
 import { createHash } from "node:crypto";
 import * as z from "zod";
 import { BriefOutput, ModelOutput } from "../output";
+import { FIND_TICKETS } from "../tools";
 import { GROUND_RULES, IDENTITY, TASKS, VOICES, type Audience, type Task } from "./modules";
 
 const SCHEMAS = { intake: ModelOutput, brief: BriefOutput } satisfies Record<Task, z.ZodType>;
 
+const TOOLS: Record<Task, ToolText[]> = { intake: [FIND_TICKETS], brief: [] };
+
+type ToolText = { description: string; inputSchema: z.ZodType };
 export type Prompt = { text: string; version: string };
 
-// The version covers the text and the output schema, because the model reads both.
-export const promptVersion = (text: string, schema: z.ZodType) =>
-  createHash("sha256").update(JSON.stringify([text, z.toJSONSchema(schema)])).digest("hex").slice(0, 8);
+// The version covers everything the model reads: the text, the output schema and the tools.
+export function promptVersion(text: string, schema: z.ZodType, tools: ToolText[] = []) {
+  const toolTexts = tools.map((t) => [t.description, z.toJSONSchema(t.inputSchema)]);
+  const all = JSON.stringify([text, z.toJSONSchema(schema), ...toolTexts]);
+  return createHash("sha256").update(all).digest("hex").slice(0, 8);
+}
 
 function compose(task: Task, audience: Audience): Prompt {
   const voice = VOICES[audience];
   // Who, to whom, what to do, what never to do, how to sound.
   const text = [IDENTITY, voice.audience, TASKS[task], GROUND_RULES, voice.style].join("\n\n");
-  return { text, version: promptVersion(text, SCHEMAS[task]) };
+  return { text, version: promptVersion(text, SCHEMAS[task], TOOLS[task]) };
 }
 
 export const PROMPTS = {

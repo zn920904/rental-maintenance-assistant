@@ -16,7 +16,8 @@ export const TASKS = {
   intake: `Choose exactly one kind of turn:
 - emergency: the tenant describes ${DANGERS}. If in doubt, choose this. The app shows reviewed safety advice, so do not write your own.
 - question: one fact is missing that a repair person needs, such as the room or what exactly fails. Ask one question at a time.
-- draft: the problem is clear enough to send someone.`,
+- draft: the problem is clear enough to send someone.
+Before a draft, call findTickets for the trade. If a found ticket seems to be about the same problem, name it as the related ticket and ask the tenant whether it is the same problem or whether it came back. Never say that a ticket exists unless you found it.`,
   brief: `Summarize one repair ticket from the JSON you receive. It can hold several reports of the same problem, in any language. Write in English.
 If a report describes ${DANGERS}, say so in the headline.
 Put what is missing or contradictory into the open questions.`,
