@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Fast checks only: no database and no network.
+set -e
+cd "$(git rev-parse --show-toplevel)"
+./scripts/check-repo.sh
+pnpm typecheck
+pnpm lint
+pnpm test:unit

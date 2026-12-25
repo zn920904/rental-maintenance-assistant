@@ -1,0 +1,31 @@
+// Values shared by the rules, the database enums and the API schemas.
+
+export const JURISDICTIONS = ["US-CA", "US-AL"] as const;
+export type Jurisdiction = (typeof JURISDICTIONS)[number];
+
+export const CATEGORIES = [
+  "gas",
+  "plumbing",
+  "heating",
+  "lock",
+  "electrical",
+  "appliance",
+  "other",
+] as const;
+export type Category = (typeof CATEGORIES)[number];
+
+// Ordered from least to most severe.
+export const SEVERITIES = ["routine", "urgent", "emergency"] as const;
+export type Severity = (typeof SEVERITIES)[number];
+
+export const TRIGGERS = ["gas_smell", "flooding", "no_heat", "door_not_locking"] as const;
+export type Trigger = (typeof TRIGGERS)[number];
+
+export const DEADLINE_KINDS = ["respond", "complete"] as const;
+export type DeadlineKind = (typeof DEADLINE_KINDS)[number];
+
+export const DEADLINE_BASES = ["statute", "policy"] as const;
+export type DeadlineBasis = (typeof DEADLINE_BASES)[number];
+
+export const isMoreSevere = (a: Severity, b: Severity) =>
+  SEVERITIES.indexOf(a) > SEVERITIES.indexOf(b);

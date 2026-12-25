@@ -21,7 +21,7 @@ done
 files="$(git -c core.quotePath=false ls-files --cached)"
 bad="$(printf '%s\n' "$files" \
   | grep -iE '(^|/)\.env($|\.)|\.(pem|p12|key)$|(credentials|accesskeys)[^/]*\.csv$|(^|/)\.aws/' \
-  | grep -vE '(^|/)\.env\.example$')"
+  | grep -vE '(^|/)\.env\.(example|test)$')"
 [ -n "$bad" ] && fail "secret-like files are tracked:
 $bad"
 

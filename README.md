@@ -1,22 +1,67 @@
 # Rental Maintenance Assistant
 
-A service that turns a tenant's message and photos into a triaged work order and a booked vendor visit.
+A service that turns a tenant's repair request into one ticket with a severity, a deadline and a history.
 
-**Status: design stage.** The repository currently holds the design, repository checks and AWS budget alerts. The application is not implemented yet.
+**Status: early development.** The reporting API works. Sign-in, photos, AI classification, cost responsibility, vendor scheduling and the web pages are not built yet. There is no access control, so do not deploy it publicly.
 
-- A tenant reports a problem with text and photos.
-- Emergencies (gas smell, flooding, no heat in winter, broken entry lock) are handled by server rules before any model call.
-- A model extracts facts from everything else. Server rules decide who pays, how fast the response must be and who is allowed to see what.
-- The property manager supervises, and the vendor receives a scheduled job.
+## What works today
 
-See [docs/design.md](docs/design.md).
+- **Emergencies are decided by rules, not by a model.** Four safety questions and keywords detect gas, flooding, missing heat in the heating season and a door that does not lock.
+- **One problem, one ticket.** A retried request is stored once. A second report of the same problem is matched to the open ticket, even when two people send it at the same moment.
+- **Deadlines are data.** Rules for California and Alabama sit next to company policy. The earliest one wins, and the ticket keeps a copy of the rule that was used.
+- **Logs hold identifiers only**, never what a tenant wrote.
+
+The reasons are in [docs/design.md](docs/design.md).
+
+## Run it
+
+Needs Node.js 22.13 or newer, pnpm and Docker.
+
+```bash
+corepack enable              # provides the pinned pnpm version
+pnpm install                 # installs packages and turns on the git hooks
+cp .env.example .env.local   # local settings, never committed
+pnpm db:up                   # starts Postgres on port 5434
+pnpm db:migrate              # creates the tables
+pnpm db:seed                 # adds one demo home in California and one in Alabama
+pnpm dev                     # http://localhost:3001
+```
+
+Report a problem in the demo home in Alabama:
+
+```bash
+curl -s localhost:3001/api/reports -H 'content-type: application/json' -d '{
+  "unitId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  "clientRequestId": "6f1d2a0e-7a53-4a0f-9d3e-2f6d0c1b7a11",
+  "category": "plumbing",
+  "description": "The kitchen tap drips",
+  "safety": { "gas_smell": false, "flooding": false, "no_heat": false, "door_not_locking": false }
+}'
+```
+
+## API
+
+| Method and path | Does | Answers |
+|---|---|---|
+| `POST /api/reports` | Reports a problem | 201 stored, 200 retry, 409 possible duplicate |
+| `GET /api/tickets/:id` | Ticket with deadlines, reports and history | 200 |
+| `PATCH /api/tickets/:id` | Closes a ticket as `resolved` or `cancelled` | 200, 409 already closed |
+| `GET /api/health` | Is the process alive? | 200 |
+| `GET /api/status` | Can it reach the database? | 200, 503 |
+
+After a 409 `possible_duplicate`, send the report again with `"sameAs"` set to an open ticket id, or to `"none"` for a different problem. Errors use RFC 9457 problem details.
+
+## Tests
+
+```bash
+pnpm test            # all tests; uses a separate rental_test database
+pnpm test:unit       # rules and HTTP code, no database
+pnpm test:mutation   # puts known mistakes into the code and expects a test to fail
+```
 
 ## Repository checks
 
-```bash
-git config core.hooksPath .githooks   # run the checks on every commit
-./scripts/check-repo.sh               # run them by hand
-```
+The hooks check the commit identity, secrets, personal strings, lint and the commit message. A push also runs the type check and the unit tests.
 
 Personal strings that must never be committed go one per line in `.git/info/denylist`. That file is local and is never part of a commit.
 

@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: rental
+      POSTGRES_PASSWORD: rental # local only
+      POSTGRES_DB: rental
+    ports:
+      - "127.0.0.1:5434:5432" # reachable from this machine only
+    volumes:
+      - pgdata:/var/lib/postgresql # Postgres 18 expects the parent folder
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rental -d rental"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  pgdata:

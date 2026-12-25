@@ -1,0 +1,101 @@
+// Run with: pnpm test:mutation (the database must be running)
+// Puts one mistake at a time into the code and expects at least one test to fail.
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+// [mistake, file, correct code, wrong code]
+const MISTAKES: [string, string, string, string][] = [
+  ["handle reports for one unit in parallel", "src/db/tickets.ts", '.for("no key update", { of: units })', ""],
+  ["skip the retry check", "src/db/tickets.ts", "if (earlier) {", "if (false) {"],
+  [
+    "accept a reused request id",
+    "src/db/tickets.ts",
+    "if (earlier.fingerprint !== fingerprint) throw new RequestIdReusedError();",
+    "",
+  ],
+  [
+    "open a second ticket without asking",
+    "src/db/tickets.ts",
+    "throw new PossibleDuplicateError(open);",
+    "return undefined;",
+  ],
+  [
+    "hold back an emergency because of an open ticket",
+    "src/db/tickets.ts",
+    'if (result.severity === "emergency") return open[0];',
+    "",
+  ],
+  ["join a ticket of another unit", "src/db/tickets.ts", "and(eq(tickets.id, input.sameAs), eq(tickets.unitId, input.unitId))", "eq(tickets.id, input.sameAs)"],
+  ["join a closed ticket", "src/db/tickets.ts", 'if (chosen.status !== "open") throw new TicketClosedError(chosen.status);', ""],
+  ["let a calmer report lower the severity", "src/db/tickets.ts", "severity: raised ? result.severity : ticket.severity", "severity: result.severity"],
+  ["postpone a deadline", "src/db/tickets.ts", "setWhere: sql`excluded.due_at < ${ticketDeadlines.dueAt}`,", ""],
+  ["close a ticket twice", "src/db/tickets.ts", '.where(and(eq(tickets.id, ticketId), eq(tickets.status, "open")))', ".where(eq(tickets.id, ticketId))"],
+  ["ignore the safety answers", "src/domain/triage.ts", "input.safety[trigger] || ", ""],
+  ["ignore the keywords", "src/domain/triage.ts", " || EMERGENCY_RULES[trigger].keywords.test(input.description)", ""],
+  ["use the server's month", "src/domain/triage.ts", '{ timeZone, month: "numeric" }', '{ timeZone: "UTC", month: "numeric" }'],
+  ["let the latest deadline win", "src/domain/deadlines.ts", "a.durationMs - b.durationMs", "b.durationMs - a.durationMs"],
+  ["apply one state's rule everywhere", "src/domain/deadlines.ts", "(r.jurisdiction ?? jurisdiction) === jurisdiction &&", ""],
+  ["log what a tenant wrote", "src/http/handler.ts", "?.slice(messageStart + err.message.length)", "?.slice(0)"],
+  ["read an upload to the end", "src/http/input.ts", "if (size > MAX_BODY_BYTES) {", "if (false) {"],
+];
+
+const directory = mkdtempSync(join(tmpdir(), "mutation-"));
+const reportFile = join(directory, "report.json");
+
+type TestResult = { status: string; fullName: string };
+
+function failedTests(): string[] {
+  rmSync(reportFile, { force: true });
+  const run = spawnSync("pnpm", ["vitest", "run", "--reporter=json", `--outputFile=${reportFile}`], {
+    encoding: "utf8",
+    timeout: 60_000, // a mistake may hang the tests
+    env: { ...process.env, NODE_ENV: "test" },
+  });
+  let tests: TestResult[];
+  try {
+    tests = JSON.parse(readFileSync(reportFile, "utf8")).testResults.flatMap(
+      (file: { assertionResults: TestResult[] }) => file.assertionResults,
+    );
+  } catch {
+    throw new Error(`the tests did not finish:\n${run.stdout}\n${run.stderr}`);
+  }
+  if (tests.length === 0) throw new Error(`no tests ran:\n${run.stderr}`);
+  return tests.filter((t) => t.status === "failed").map((t) => t.fullName);
+}
+
+function main() {
+  const broken = failedTests();
+  if (broken.length > 0) throw new Error(`fix these tests first:\n${broken.join("\n")}`);
+
+  let missed = 0;
+  for (const [mistake, file, correct, wrong] of MISTAKES) {
+    const original = readFileSync(file, "utf8");
+    if (original.split(correct).length !== 2) throw new Error(`${mistake}: expected one match in ${file}`);
+    let failed: string[];
+    try {
+      writeFileSync(file, original.replace(correct, () => wrong));
+      failed = failedTests();
+    } finally {
+      writeFileSync(file, original);
+    }
+    if (failed.length === 0) missed++;
+    console.log(`${failed.length ? "CAUGHT" : "MISSED"}  ${mistake} (${failed.length} failed)`);
+    for (const name of failed.slice(0, 2)) console.log(`          ${name}`);
+  }
+  console.log(`\n${MISTAKES.length - missed} of ${MISTAKES.length} mistakes caught`);
+  return missed === 0 ? 0 : 1;
+}
+
+// Ctrl+C stops the running tests, but this script must live on to restore the file.
+process.on("SIGINT", () => {});
+
+try {
+  process.exitCode = main();
+} catch (err) {
+  console.error(err instanceof Error ? err.message : err);
+  process.exitCode = 1;
+} finally {
+  rmSync(directory, { recursive: true, force: true });
+}

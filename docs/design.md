@@ -1,6 +1,14 @@
 # Design
 
-Status: proposed. Nothing in this document is implemented yet.
+| Part | Status |
+|---|---|
+| Emergency rules, deadlines, duplicate handling, ticket history | Implemented |
+| Sign-in and access control, photos, AI classification, cost responsibility | Planned |
+| Vendor scheduling, notifications and escalation, web pages, Salesforce | Planned |
+
+## Reports and tickets
+
+A **report** is one message from a tenant. A **ticket** is one problem that needs one repair. Several reports can point to the same ticket, so a second message is never lost and never sends a second vendor.
 
 ## Roles
 
@@ -37,7 +45,7 @@ Status: proposed. Nothing in this document is implemented yet.
 |---|---|
 | Gas smell | Leave the unit, do not use switches or flames, call the gas utility or emergency services from outside |
 | Flooding | Shut off the water if it is safe; stay away from water near electricity |
-| No heat | Emergency only inside the heating season configured for the jurisdiction |
+| No heat | Emergency only inside the heating season configured for the jurisdiction, in the time zone of the home. Otherwise urgent |
 | Entry door does not lock | Same-day lock vendor |
 
 ## Cost responsibility
@@ -57,8 +65,21 @@ The model reports evidence. Rules written as data make the decision, and the rul
 ## Response deadlines
 
 - The clock starts when the tenant reports the problem, not when triage finishes.
-- Deadlines come from a rule table keyed by jurisdiction, category and severity, with a source link and an effective date. The row used is copied onto the work order, so later rule changes do not rewrite history.
-- Where the law gives only "a reasonable time", the row is marked as company policy, not as a legal limit.
+- Deadlines come from a rule table keyed by jurisdiction and severity. Each rule has a version, and a statute rule also has a citation and a source link. The rule used is copied onto the ticket, so later rule changes do not rewrite history.
+- Every rule is marked `statute` or `policy`. A company promise is never presented as a legal limit.
+- The earliest applicable rule wins.
+- A deadline can move forward when the severity rises. It never moves back.
+
+| Rule | Basis | Meaning |
+|---|---|---|
+| Emergency: respond in 1 hour, complete in 24 hours | policy | Company promise |
+| Urgent: respond in 24 hours, complete in 3 days | policy | Company promise |
+| Routine: respond in 2 days, complete in 21 days | policy | Company promise |
+| California: 30 days, Cal. Civ. Code § 1942 | statute | A presumption about what a reasonable time is, not a fixed limit |
+| Alabama: 14 days, Ala. Code § 35-9A-401 | statute | Time to fix a problem after written notice, before the tenant may end the lease |
+
+The two statute rules are stored with `verified: false` until a person has compared them with the official text. This table is not legal advice.
+
 - Escalation is an idempotent state change (`due_soon`, `overdue`), so a repeated scheduler event cannot page twice.
 
 ## Who can see what
@@ -85,13 +106,15 @@ Queries are scoped by role in one data-access layer, and responses are built fro
 
 ## No double dispatch
 
-Three separate cases:
+Three separate cases. The first two are implemented:
 
 1. **Same submission sent twice** (double tap, retry): unique idempotency key.
-2. **Same problem reported again**, perhaps by a roommate: match unit, category and location against open issues. Uncertain matches are shown to the tenant or manager, not merged silently.
+2. **Same problem reported again**, perhaps by a roommate: look for an open ticket with the same unit and category. The tenant decides whether it is the same problem; nothing is merged silently. Reports for one unit are handled one after another by locking the unit row, because two people reporting at the same moment would otherwise both find nothing.
 3. **Two dispatchers at once**: a partial unique index allows one active assignment per work order.
 
-A repeat report can raise the severity of an open issue. De-duplication never hides an emergency.
+An emergency never waits for the tenant's answer. It joins the open ticket, raises its severity and tightens the deadlines.
+
+Known limit: two reports of the same problem under different categories are not matched.
 
 ## Data ownership
 

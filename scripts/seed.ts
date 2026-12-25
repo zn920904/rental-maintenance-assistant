@@ -1,0 +1,32 @@
+import { loadEnvConfig } from "@next/env";
+
+// Load the .env files before any module reads process.env.
+loadEnvConfig(process.cwd(), process.env.NODE_ENV !== "production");
+
+// Fixed ids, so the examples in the README work after every seed.
+const HOMES = [
+  {
+    property: { id: "11111111-1111-4111-8111-111111111111", name: "Bayview Flats", jurisdiction: "US-CA", timeZone: "America/Los_Angeles" },
+    unit: { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", label: "2B" },
+  },
+  {
+    property: { id: "22222222-2222-4222-8222-222222222222", name: "Magnolia Court", jurisdiction: "US-AL", timeZone: "America/Chicago" },
+    unit: { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", label: "7" },
+  },
+] as const;
+
+async function main() {
+  const { db } = await import("@/db/client");
+  const { properties, units } = await import("@/db/schema");
+  for (const { property, unit } of HOMES) {
+    await db().insert(properties).values(property).onConflictDoNothing();
+    await db().insert(units).values({ ...unit, propertyId: property.id }).onConflictDoNothing();
+    console.log(`${property.jurisdiction}  unit ${unit.id}  ${property.name} ${unit.label}`);
+  }
+  await db().$client.end(); // otherwise the script waits for the idle timeout
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

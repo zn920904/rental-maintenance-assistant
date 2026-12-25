@@ -1,0 +1,82 @@
+import type { Category, Jurisdiction, Severity, Trigger } from "./types";
+
+// Emergency triage. It never calls a model, so it also works when no model is available.
+
+// Four yes/no questions that every tenant answers. They are the primary signal:
+// keywords miss paraphrases, other languages and photo-only reports.
+export type SafetyAnswers = Record<Trigger, boolean>;
+
+type EmergencyRule = { category: Category; keywords: RegExp; instructions: string };
+
+// In order of danger: the first match decides the category.
+// Keywords are a second signal and prefer false alarms: "no gas smell" also matches.
+const EMERGENCY_RULES: Record<Trigger, EmergencyRule> = {
+  gas_smell: {
+    category: "gas",
+    keywords: /smell\w*\s+(of\s+|like\s+)?gas|gas\s+(smell|leak|odou?r)|rotten eggs?|煤气|燃气|olor a gas|fuga de gas/i,
+    instructions:
+      "Leave the home now. Do not use switches, phones or flames inside. Call the gas utility or 911 from outside.",
+  },
+  flooding: {
+    category: "plumbing",
+    keywords:
+      /flood|burst pipe|pipe\s+(has\s+)?burst|water\s+(is\s+)?(pouring|gushing|everywhere)|淹|爆管|水管爆|inundaci|inundad/i,
+    instructions:
+      "Shut off the water if you can do it safely. Stay away from water near outlets or appliances.",
+  },
+  no_heat: {
+    category: "heating",
+    keywords:
+      /no heat\b|heat(er|ing)?\s+(is\s+)?(not working|broken|out|dead)|furnace\s+(is\s+)?(not working|broken|out|dead)|没有?暖气|暖气坏|sin calefacci/i,
+    instructions: "Do not heat the home with an oven, a grill or a generator.",
+  },
+  door_not_locking: {
+    category: "lock",
+    keywords:
+      /(door|lock)\s+(\w+\s+)?(won'?t|will not|doesn'?t|does not|can'?t|cannot)\s+(\w+\s+)?(lock|latch|close)|broken\s+(door\s+)?lock|lock\s+(is\s+)?broken|门锁坏|锁不上|锁坏/i,
+    instructions: "If someone may have entered the home, leave and call 911.",
+  },
+};
+
+// Months in which missing heat counts as an emergency. Company policy, not law.
+const HEATING_SEASON: Record<Jurisdiction, readonly number[]> = {
+  "US-CA": [11, 12, 1, 2, 3, 4],
+  "US-AL": [11, 12, 1, 2, 3],
+};
+
+const URGENT_CATEGORIES: readonly Category[] = ["gas", "heating", "lock", "electrical"];
+
+type TriageInput = {
+  category: Category;
+  description: string;
+  safety: SafetyAnswers;
+  jurisdiction: Jurisdiction;
+  timeZone: string;
+  now: Date;
+};
+
+export type Triage = { category: Category; severity: Severity; triggers: Trigger[] };
+
+export function triage(input: TriageInput): Triage {
+  const triggers = (Object.keys(EMERGENCY_RULES) as Trigger[]).filter(
+    (trigger) =>
+      (input.safety[trigger] || EMERGENCY_RULES[trigger].keywords.test(input.description)) &&
+      (trigger !== "no_heat" || inHeatingSeason(input)),
+  );
+
+  if (triggers.length > 0) {
+    return { category: EMERGENCY_RULES[triggers[0]].category, severity: "emergency", triggers };
+  }
+  // Missing heat outside the season is not an emergency, but it is still a heating problem.
+  const category = input.safety.no_heat ? "heating" : input.category;
+  return { category, severity: URGENT_CATEGORIES.includes(category) ? "urgent" : "routine", triggers };
+}
+
+function inHeatingSeason({ jurisdiction, timeZone, now }: TriageInput) {
+  // The month where the home is, not where the server is.
+  const month = new Intl.DateTimeFormat("en-US", { timeZone, month: "numeric" }).format(now);
+  return HEATING_SEASON[jurisdiction].includes(Number(month));
+}
+
+export const safetyInstructions = (triggers: readonly Trigger[]) =>
+  triggers.map((trigger) => EMERGENCY_RULES[trigger].instructions);

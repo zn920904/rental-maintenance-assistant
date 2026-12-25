@@ -1,0 +1,29 @@
+import { fileURLToPath } from "node:url";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  resolve: {
+    tsconfigPaths: true,
+    // "server-only" throws in plain Node, where the tests run.
+    alias: { "server-only": fileURLToPath(new URL("./tests/empty.ts", import.meta.url)) },
+  },
+  test: {
+    setupFiles: ["./tests/load-env.ts"],
+    projects: [
+      { extends: true, test: { name: "unit", include: ["tests/unit/**/*.test.ts"] } },
+      {
+        extends: true,
+        test: {
+          name: "db",
+          include: ["tests/db/**/*.test.ts"],
+          globalSetup: ["./tests/db/prepare-database.ts"],
+        },
+      },
+    ],
+    coverage: {
+      provider: "v8",
+      include: ["src/{config,db,domain,http}/**"],
+      reporter: ["text", "html"],
+    },
+  },
+});

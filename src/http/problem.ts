@@ -1,0 +1,44 @@
+// One error shape for the whole API: RFC 9457 problem details.
+
+const PROBLEMS = {
+  malformed_body: [400, "Request body could not be read"],
+  not_found: [404, "Resource not found"],
+  method_not_allowed: [405, "Method not allowed"],
+  possible_duplicate: [409, "This problem may already be reported"],
+  ticket_closed: [409, "Ticket is already closed"],
+  body_too_large: [413, "Request body is too large"],
+  unsupported_media_type: [415, "Unsupported media type"],
+  validation_failed: [422, "Request is not valid"],
+  request_id_reused: [422, "Request id was reused"],
+  internal_error: [500, "Something went wrong"],
+} as const satisfies Record<string, readonly [number, string]>;
+
+export type ProblemCode = keyof typeof PROBLEMS;
+
+export class Problem extends Error {
+  constructor(
+    readonly code: ProblemCode,
+    readonly detail?: string,
+    // Extra members, for example the invalid fields
+    readonly extra: Record<string, unknown> = {},
+  ) {
+    super(detail ?? code);
+  }
+
+  toResponse(req: Request, requestId: string, headers: Record<string, string> = {}) {
+    const [status, title] = PROBLEMS[this.code];
+    const body = {
+      ...this.extra,
+      type: `urn:rental-maintenance:problem:${this.code}`,
+      title,
+      status,
+      detail: this.detail,
+      instance: new URL(req.url).pathname,
+      requestId,
+    };
+    return Response.json(body, {
+      status,
+      headers: { ...headers, "Content-Type": "application/problem+json", "x-request-id": requestId },
+    });
+  }
+}
