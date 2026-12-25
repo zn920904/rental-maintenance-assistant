@@ -1,4 +1,4 @@
-# Rental Maintenance Triage
+# Rental Maintenance Assistant
 
 A service that turns a tenant's message and photos into a triaged work order and a booked vendor visit.
 
