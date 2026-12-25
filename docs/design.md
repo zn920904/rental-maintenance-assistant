@@ -2,7 +2,7 @@
 
 | Part | Status |
 |---|---|
-| Emergency rules, deadlines, duplicate handling, ticket history, AI intake | Implemented |
+| Emergency rules, deadlines, duplicate handling, ticket history, AI intake, ticket briefs | Implemented |
 | Sign-in and access control, photos, cost responsibility | Planned |
 | Vendor scheduling, notifications and escalation, web pages, Salesforce | Planned |
 
@@ -67,6 +67,30 @@ A **report** is one message from a tenant. A **ticket** is one problem that need
 The model's answer is checked against the schema after the call, because the schema sent to the model is guidance and not a guarantee. The log holds the reason of a failure and never the model's raw answer, which often repeats what the tenant wrote.
 
 Known limits: the conversation comes from the client, so earlier assistant messages can be forged. How often the model picks the right category has not been measured yet.
+
+## Prompts
+
+A prompt is composed from small named parts in a fixed order: who, to whom, the task, the ground rules, the style. The dangers and the ground rules are the same words in every prompt.
+
+| Decision | Reason |
+|---|---|
+| Each composed prompt is a committed file | A reviewer reads the sentences the model gets, not code that builds them |
+| Separate tests hold the rules no prompt may break | Accepting a new prompt file is one flag, and it can be done without reading |
+| The version is a hash of the text and the output schema | The model reads both, so a changed field description is a changed prompt |
+
+## Ticket briefs
+
+`GET /api/tickets/:id/brief` summarizes all reports of a ticket in English for a manager or a vendor.
+
+| Decision | Reason |
+|---|---|
+| Facts are chosen per audience before the model is called | A model cannot reveal what it never received; an instruction to keep quiet is only a request |
+| Phone numbers, email addresses and access codes are removed for a vendor | A vendor reaches the tenant through the company, not directly |
+| A brief is stored under a hash of the facts, the prompt version and the model | The same question is paid for once, and a new report or prompt makes the old brief unused |
+| Without the model, the facts are the answer | A vendor can still do the job |
+| The audience comes from the caller, so the route is closed outside development | It must come from the signed-in account |
+
+Known limits: names and addresses in a tenant's text are not recognized, so a vendor's brief may still contain them. A removed code or phone number can be a false alarm, such as a long serial number.
 
 ## Cost responsibility
 

@@ -46,11 +46,19 @@ const MISTAKES: [string, string, string, string][] = [
   ["let the model decide what an emergency is", "src/ai/intake.ts", 'if (result.severity === "emergency") return byModel', "if (true) return byModel"],
   ["store the model's summary as the tenant's words", "src/ai/intake.ts", "report: { category, description, safety } });\n    }\n    case", "report: { category, description: problem, safety } });\n    }\n    case"],
   ["ask questions for ever", "src/ai/intake.ts", "if (asked >= MAX_QUESTIONS)", "if (false)"],
-  ["let the output mode change with the model", "src/ai/intake.ts", 'structuredOutputMode: "jsonTool"', 'structuredOutputMode: "outputFormat"'],
+  ["let the output mode change with the model", "src/ai/ask.ts", 'structuredOutputMode: "jsonTool"', 'structuredOutputMode: "outputFormat"'],
   ["start the conversation with our greeting", "src/ai/intake.ts", 'recent.slice(recent.findIndex((m) => m.role === "tenant"))', "recent"],
-  ["wait for the model without a limit", "src/ai/intake.ts", "timeout: env().AI_TIMEOUT_MS,", ""],
+  ["wait for the model without a limit", "src/ai/ask.ts", "timeout: env().AI_TIMEOUT_MS,", ""],
   ["log the model's raw answer", "src/ai/errors.ts", 'new AiCallError("invalid_output", { name: err.name })', 'new AiCallError("invalid_output", { name: err.name + ("text" in err ? err.text : "") })'],
   ["allow the mock model in production", "src/config/env.ts", 'env.APP_ENV !== "development" && env.AI_PROVIDER === "mock"', "false"],
+  ["give a vendor the tenant's phone number", "src/ai/brief.ts", 'audience === "vendor" ? redactPrivate', 'audience !== "vendor" ? redactPrivate'],
+  ["keep an old brief after a prompt change", "src/ai/brief.ts", "ticket.id, audience, prompt.version, chat.modelId", "ticket.id, audience, chat.modelId"],
+  ["keep an old brief after a new report", "src/ai/brief.ts", "chat.modelId, question]", "chat.modelId]"],
+  ["pay for the same brief twice", "src/ai/brief.ts", "if (stored) return", "if (false) return"],
+  ["store two briefs for one question", "src/db/briefs.ts", ".onConflictDoNothing()", ""],
+  ["show staff briefs without a sign-in", "src/app/api/tickets/[ticketId]/brief/route.ts", "if (!env().STAFF_PREVIEW)", "if (false)"],
+  ["allow the staff preview in production", "src/config/env.ts", 'env.APP_ENV !== "development" && env.STAFF_PREVIEW', "false"],
+  ["ignore the schema in the prompt version", "src/ai/prompts/compose.ts", "[text, z.toJSONSchema(schema)]", "[text]"],
 ];
 
 const directory = mkdtempSync(join(tmpdir(), "mutation-"));

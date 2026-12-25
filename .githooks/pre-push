@@ -5,4 +5,5 @@ cd "$(git rev-parse --show-toplevel)"
 ./scripts/check-repo.sh
 pnpm typecheck
 pnpm lint
-pnpm test:unit
+# With CI set, a missing prompt file fails instead of being written silently.
+CI=true pnpm test:unit

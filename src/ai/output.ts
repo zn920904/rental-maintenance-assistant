@@ -1,7 +1,7 @@
 import * as z from "zod";
 import { CATEGORIES, TRIGGERS } from "@/domain/types";
 
-// What the model may answer. It reports facts; it has no field for severity, deadlines or cost,
+// What the model may answer to a tenant. It reports facts; it has no field for severity, deadlines or cost,
 // because rules decide those.
 
 const message = z
@@ -44,3 +44,13 @@ export type ModelTurn = z.infer<typeof ModelTurn>;
 
 // A tool schema must be an object at the top level.
 export const ModelOutput = z.object({ turn: ModelTurn });
+
+export const BriefOutput = z.object({
+  headline: z.string().trim().min(1).max(120).describe("The problem and where it is, in one line"),
+  summary: z.string().trim().min(1).max(800).describe("What was reported, in a few sentences"),
+  openQuestions: z
+    .array(z.string().trim().min(1).max(160))
+    .max(4)
+    .describe("Facts to find out before or during the visit; empty if nothing is missing"),
+});
+export type BriefOutput = z.infer<typeof BriefOutput>;

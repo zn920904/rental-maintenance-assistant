@@ -1,6 +1,6 @@
 import * as z from "zod";
 import { NotFoundError } from "@/domain/errors";
-import { CATEGORIES, MAX_DESCRIPTION } from "@/domain/types";
+import { BRIEF_AUDIENCES, CATEGORIES, MAX_DESCRIPTION } from "@/domain/types";
 import { Problem } from "./problem";
 
 export const MAX_BODY_BYTES = 64 * 1024;
@@ -48,6 +48,14 @@ export const CloseTicketBody = z.object({ status: z.enum(["resolved", "cancelled
 export function ticketIdFrom(value: string) {
   if (!z.uuid().safeParse(value).success) throw new NotFoundError("ticket");
   return value.toLowerCase();
+}
+
+export function audienceFrom(req: Request) {
+  const result = z.enum(BRIEF_AUDIENCES).safeParse(new URL(req.url).searchParams.get("audience"));
+  if (result.success) return result.data;
+  throw new Problem("validation_failed", undefined, {
+    errors: [{ field: "audience", message: `must be one of ${BRIEF_AUDIENCES.join(", ")}` }],
+  });
 }
 
 export async function readBody<S extends z.ZodType>(req: Request, schema: S): Promise<z.infer<S>> {

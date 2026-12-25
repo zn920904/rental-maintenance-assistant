@@ -27,6 +27,10 @@ export const TRIGGERS = [
 ] as const;
 export type Trigger = (typeof TRIGGERS)[number];
 
+// Staff who get a summary of a ticket
+export const BRIEF_AUDIENCES = ["manager", "vendor"] as const;
+export type BriefAudience = (typeof BRIEF_AUDIENCES)[number];
+
 export const DEADLINE_KINDS = ["respond", "complete"] as const;
 export type DeadlineKind = (typeof DEADLINE_KINDS)[number];
 

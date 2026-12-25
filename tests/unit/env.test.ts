@@ -12,6 +12,11 @@ test.each([
   ["a missing database URL", {}, "DATABASE_URL"],
   ["the mock model in production", { DATABASE_URL, APP_ENV: "production" }, "AI_PROVIDER"],
   [
+    "the staff preview in production",
+    { DATABASE_URL, APP_ENV: "production", AI_PROVIDER: "bedrock", STAFF_PREVIEW: "true" },
+    "STAFF_PREVIEW",
+  ],
+  [
     "a us. model called from Europe",
     { DATABASE_URL, AI_PROVIDER: "bedrock", AWS_REGION: "eu-west-1" },
     "BEDROCK_MODEL_ID",

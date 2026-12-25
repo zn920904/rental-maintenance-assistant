@@ -1,6 +1,6 @@
 import { MockLanguageModelV4 } from "ai/test";
 import type { Category } from "@/domain/types";
-import type { ModelTurn } from "./turn";
+import type { BriefOutput, ModelTurn } from "./output";
 
 export const MOCK_MODEL_ID = "mock";
 
@@ -12,7 +12,8 @@ export function createMockModel() {
     provider: "mock",
     modelId: MOCK_MODEL_ID,
     doGenerate: async (options) => {
-      const text = JSON.stringify({ turn: scriptedTurn(tenantText(options)) });
+      const words = userText(options);
+      const text = JSON.stringify(wantsBrief(options) ? scriptedBrief(words) : { turn: scriptedTurn(words) });
       const inputTokens = Math.ceil(JSON.stringify(options.prompt).length / 4);
       const outputTokens = Math.ceil(text.length / 4);
       return {
@@ -62,7 +63,20 @@ function scriptedTurn(text: string): ModelTurn {
   };
 }
 
-const tenantText = ({ prompt }: CallOptions) =>
+// The schema that comes with the call tells the two tasks apart.
+const wantsBrief = ({ responseFormat }: CallOptions) =>
+  responseFormat?.type === "json" && "headline" in (responseFormat.schema?.properties ?? {});
+
+function scriptedBrief(facts: string): BriefOutput {
+  const { category, reports } = JSON.parse(facts) as { category: string; reports: { text: string }[] };
+  return {
+    headline: `[mock] ${category} problem, reported ${reports.length} time(s)`,
+    summary: `[mock] ${reports.map((r) => r.text).join(" / ")}`.slice(0, 800),
+    openQuestions: [],
+  };
+}
+
+const userText = ({ prompt }: CallOptions) =>
   prompt
     .flatMap((m) => (m.role === "user" ? m.content : []))
     .map((part) => (part.type === "text" ? part.text : ""))

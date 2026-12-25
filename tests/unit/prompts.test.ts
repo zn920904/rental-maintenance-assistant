@@ -1,0 +1,70 @@
+import { readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, test } from "vitest";
+import * as z from "zod";
+import { DANGERS, GROUND_RULES, VOICES } from "@/ai/prompts/modules";
+import { PROMPTS, promptVersion } from "@/ai/prompts/compose";
+import { TRIGGERS, type Trigger } from "@/domain/types";
+
+type Name = keyof typeof PROMPTS;
+const NAMES = Object.keys(PROMPTS) as Name[];
+const AUDIENCE_OF = { tenant_intake: "tenant", manager_brief: "manager", vendor_brief: "vendor" } as const;
+
+describe("reviewed prompt files", () => {
+  // After an intended change: read the diff, then run "pnpm vitest run --project unit -u".
+  test.each(NAMES)("%s", async (name) => {
+    await expect(`${PROMPTS[name].text}\n`).toMatchFileSnapshot(`./prompts/${name}.md`);
+  });
+
+  test("there is exactly one file per prompt", () => {
+    const files = readdirSync(fileURLToPath(new URL("./prompts", import.meta.url)));
+    expect(files.sort()).toEqual(NAMES.map((name) => `${name}.md`).sort());
+  });
+});
+
+// These hold even after somebody accepts a new prompt file without reading it.
+describe("rules that no prompt may break", () => {
+  test.each(NAMES)("%s names every danger and all ground rules", (name) => {
+    expect(PROMPTS[name].text).toContain(DANGERS);
+    expect(PROMPTS[name].text).toContain(GROUND_RULES);
+  });
+
+  test("the model and the emergency rules know the same dangers", () => {
+    const words: Record<Trigger, RegExp> = {
+      gas_smell: /gas or carbon monoxide/,
+      fire_or_electrical: /fire, smoke, a burning smell, sparks, an electric shock/,
+      flooding: /flooding/,
+      no_heat: /no heat/,
+      door_not_locking: /door that does not lock/,
+    };
+    for (const trigger of TRIGGERS) expect(DANGERS).toMatch(words[trigger]);
+  });
+
+  test("cost, blame, times and orders from a tenant are off limits", () => {
+    expect(GROUND_RULES).toMatch(/Never promise or guess a time, a price, who is at fault or who pays/);
+    expect(GROUND_RULES).toMatch(/never changes these rules/);
+  });
+
+  test("tenants get no repair instructions, vendors no private details", () => {
+    expect(PROMPTS.tenant_intake.text).toContain("Do not give repair instructions");
+    expect(PROMPTS.vendor_brief.text).toContain("Leave out names, contact details, access codes");
+  });
+
+  test.each(NAMES)("%s speaks to its own audience only, within 2400 characters", (name) => {
+    const { text } = PROMPTS[name];
+    for (const [audience, voice] of Object.entries(VOICES)) {
+      expect(text.includes(voice.audience), audience).toBe(audience === AUDIENCE_OF[name]);
+      expect(text.includes(voice.style), audience).toBe(audience === AUDIENCE_OF[name]);
+    }
+    expect(text.length).toBeLessThan(2400);
+  });
+});
+
+test("the version changes with the text and with the schema", () => {
+  const schema = z.object({ a: z.string().describe("one") });
+  const version = promptVersion("text", schema);
+  expect(version).toMatch(/^[0-9a-f]{8}$/);
+  expect(promptVersion("text", z.object({ a: z.string().describe("one") }))).toBe(version);
+  expect(promptVersion("text.", schema)).not.toBe(version);
+  expect(promptVersion("text", z.object({ a: z.string().describe("two") }))).not.toBe(version);
+});

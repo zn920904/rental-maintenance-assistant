@@ -47,8 +47,10 @@ const converse = (content: unknown[], stopReason: string) =>
     metrics: { latencyMs: 5 },
   });
 
-export const turnAnswer = (turn: unknown) =>
-  converse([{ toolUse: { toolUseId: "t1", name: "json", input: { turn } } }], "tool_use");
+const jsonAnswer = (input: unknown) =>
+  converse([{ toolUse: { toolUseId: "t1", name: "json", input } }], "tool_use");
+export const turnAnswer = (turn: unknown) => jsonAnswer({ turn });
+export const briefAnswer = jsonAnswer;
 
 export const textAnswer = (text: string) => converse([{ text }], "end_turn");
 

@@ -10,12 +10,17 @@ const EnvSchema = z
     BEDROCK_MODEL_ID: z.string().min(1).default("us.anthropic.claude-haiku-4-5-20251001-v1:0"),
     // Short, because the tenant can continue with the plain form.
     AI_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
+    // Shows manager and vendor briefs without a sign-in.
+    STAFF_PREVIEW: z.stringbool().default(false),
   })
   .superRefine((env, ctx) => {
     const reject = (key: string, message: string) =>
       ctx.addIssue({ code: "custom", path: [key], message });
     if (env.APP_ENV !== "development" && env.AI_PROVIDER === "mock") {
       reject("AI_PROVIDER", `must be "bedrock" when APP_ENV is ${env.APP_ENV}`);
+    }
+    if (env.APP_ENV !== "development" && env.STAFF_PREVIEW) {
+      reject("STAFF_PREVIEW", `not allowed when APP_ENV is ${env.APP_ENV}`);
     }
     // A "us." or "eu." model id works only from a region in that geography.
     const geography = env.BEDROCK_MODEL_ID.match(/^(us|eu)\./)?.[1];

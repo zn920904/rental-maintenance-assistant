@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { AiCallError } from "@/ai/errors";
 import { runIntake, type IntakeMessage } from "@/ai/intake";
 import type { ChatModel } from "@/ai/model";
+import { PROMPTS } from "@/ai/prompts/compose";
 import { awsError, fakeBedrock, textAnswer, turnAnswer } from "./fake-bedrock";
 
 const SAFE = { gas_smell: false, flooding: false, no_heat: false, door_not_locking: false, fire_or_electrical: false };
@@ -56,8 +57,9 @@ describe("the model proposes, the rules decide", () => {
   test("a draft keeps the tenant's own words, not the model's summary", async () => {
     const { chat } = fakeBedrock(() => turnAnswer(DRAFT));
     const messages = [tenant("tap drips since Monday"), assistant("Which room?"), tenant("kitchen")];
-    const { turn, decidedBy, usage } = await run(messages, chat);
+    const { turn, decidedBy, promptVersion, usage } = await run(messages, chat);
     expect(decidedBy).toBe("model");
+    expect(promptVersion).toBe(PROMPTS.tenant_intake.version);
     expect(usage).toEqual({ inputTokens: 700, outputTokens: 60 });
     expect(turn).toEqual({
       kind: "draft",

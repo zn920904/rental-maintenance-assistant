@@ -13,6 +13,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { BriefOutput } from "@/ai/output";
 import type { SafetyAnswers } from "@/domain/triage";
 import * as t from "@/domain/types";
 
@@ -22,6 +23,7 @@ export const severity = pgEnum("severity", t.SEVERITIES);
 export const trigger = pgEnum("emergency_trigger", t.TRIGGERS);
 export const deadlineKind = pgEnum("deadline_kind", t.DEADLINE_KINDS);
 export const deadlineBasis = pgEnum("deadline_basis", t.DEADLINE_BASES);
+export const briefAudience = pgEnum("brief_audience", t.BRIEF_AUDIENCES);
 export const ticketStatus = pgEnum("ticket_status", ["open", "resolved", "cancelled"]);
 export const eventType = pgEnum("ticket_event_type", [
   "opened",
@@ -133,6 +135,23 @@ export const ticketEvents = pgTable(
     occurredAt: instant("occurred_at").notNull(),
   },
   (table) => [index("ticket_events_ticket_idx").on(table.ticketId, table.occurredAt)],
+);
+
+// Summaries written by the model. The key is a hash of everything the model was given.
+export const ticketBriefs = pgTable(
+  "ticket_briefs",
+  {
+    key: text("key").primaryKey(),
+    ticketId: uuid("ticket_id")
+      .notNull()
+      .references(() => tickets.id, { onDelete: "cascade" }),
+    audience: briefAudience("audience").notNull(),
+    promptVersion: text("prompt_version").notNull(),
+    modelId: text("model_id").notNull(),
+    content: jsonb("content").$type<BriefOutput>().notNull(),
+    createdAt: instant("created_at").notNull().defaultNow(),
+  },
+  (table) => [index("ticket_briefs_ticket_idx").on(table.ticketId)],
 );
 
 export const ticketsRelations = relations(tickets, ({ many }) => ({

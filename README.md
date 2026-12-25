@@ -2,13 +2,15 @@
 
 A service that turns a tenant's repair request into one ticket with a severity, a deadline and a history.
 
-**Status: early development.** The reporting API and the AI intake work, but the intake has so far been tested only with a mock model and a fake Bedrock server. Sign-in, photos, cost responsibility, vendor scheduling and the web pages are not built yet. There is no access control, so do not deploy it publicly.
+**Status: early development.** The reporting API, the AI intake and the ticket briefs work, but the AI parts have so far been tested only with a mock model and a fake Bedrock server. Sign-in, photos, cost responsibility, vendor scheduling and the web pages are not built yet. There is no access control, so do not deploy it publicly.
 
 ## What works today
 
 - **Emergencies are decided by rules, not by a model.** Five safety questions and keywords detect gas, fire and electrical danger, flooding, missing heat in the heating season and a door that does not lock.
 - **The model proposes, the rules decide.** The model turns a conversation into a question, a draft report or an emergency. It can raise an emergency but cannot set severity, deadlines or cost.
 - **Reporting never depends on the model.** If the model is slow, down or gives an invalid answer, the tenant gets the plain form.
+- **Each audience sees its own facts.** A vendor's brief is written from text without phone numbers, email addresses and access codes. They are removed before the model is called.
+- **Prompts are reviewed like code.** Every prompt is a file in `tests/unit/prompts`, so a change shows up as a diff, and every answer names the prompt version behind it.
 - **One problem, one ticket.** A retried request is stored once. A second report of the same problem is matched to the open ticket, even when two people send it at the same moment.
 - **Deadlines are data.** Rules for California and Alabama sit next to company policy. The earliest one wins, and the ticket keeps a copy of the rule that was used.
 - **Logs hold identifiers only**, never what a tenant wrote.
@@ -60,6 +62,7 @@ The answers come from a mock model and start with `[mock]`. To use Claude on Ama
 | `POST /api/intake` | Next step of a conversation: `question`, `draft`, `emergency` or `form`. Stores nothing | 200 |
 | `POST /api/reports` | Reports a problem | 201 stored, 200 retry, 409 possible duplicate |
 | `GET /api/tickets/:id` | Ticket with deadlines, reports and history | 200 |
+| `GET /api/tickets/:id/brief?audience=manager` or `vendor` | Facts for this audience and a summary of all reports. Needs `STAFF_PREVIEW=true` until there is a sign-in | 200, 403 |
 | `PATCH /api/tickets/:id` | Closes a ticket as `resolved` or `cancelled` | 200, 409 already closed |
 | `GET /api/health` | Is the process alive? | 200 |
 | `GET /api/status` | Can it reach the database? | 200, 503 |
@@ -73,6 +76,8 @@ pnpm test            # all tests; uses a separate rental_test database
 pnpm test:unit       # rules and HTTP code, no database
 pnpm test:mutation   # puts known mistakes into the code and expects a test to fail
 ```
+
+After an intended prompt change, read the failing diff first. Then accept it with `pnpm vitest run --project unit -u` and commit the prompt file.
 
 ## Repository checks
 

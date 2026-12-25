@@ -1,11 +1,11 @@
 import "server-only";
-import { generateText, Output } from "ai";
-import { env } from "@/config/env";
 import { safetyInstructions, triage, type SafetyAnswers } from "@/domain/triage";
 import { MAX_DESCRIPTION, type Category, type Jurisdiction, type Trigger } from "@/domain/types";
+import { ask, type Usage } from "./ask";
 import { AiCallError, toAiCallError } from "./errors";
 import type { ChatModel } from "./model";
-import { ModelOutput, type ModelTurn } from "./turn";
+import { ModelOutput } from "./output";
+import { PROMPTS } from "./prompts/compose";
 
 export type IntakeMessage = { role: "tenant" | "assistant"; text: string };
 
@@ -25,22 +25,17 @@ export type IntakeTurn =
   // The plain form, for when the assistant cannot help.
   | { kind: "form"; report: ReportFields };
 
-type Usage = { inputTokens?: number; outputTokens?: number };
 export type IntakeResult = {
   turn: IntakeTurn;
   decidedBy: "rules" | "model" | "fallback";
   modelId: string | null;
+  // The instructions behind the answer; null if the model did not decide.
+  promptVersion: string | null;
   usage: Usage | null;
 };
 
 const HISTORY_LIMIT = 30;
 const MAX_QUESTIONS = 3;
-
-const INSTRUCTIONS = `You take repair requests from tenants of rental homes. Choose exactly one kind of turn:
-- emergency: the tenant describes gas or carbon monoxide, fire, smoke, a burning smell, sparks, an electric shock, flooding, no heat, or an entry door that does not lock. If in doubt, choose this.
-- question: one fact is missing that a repair person needs, such as the room or what exactly fails. Ask one question at a time.
-- draft: the problem is clear enough to send someone.
-Answer in the language the tenant writes in. Do not promise a time, a cost or who pays, and do not give repair instructions.`;
 
 // Decides the next step of a repair request. It stores nothing.
 export async function runIntake(
@@ -63,6 +58,7 @@ export async function runIntake(
       turn: emergency(ruled, description, safety),
       decidedBy: "rules",
       modelId: null,
+      promptVersion: null,
       usage: null,
     };
   }
@@ -76,15 +72,24 @@ export async function runIntake(
     if (!(failure instanceof AiCallError)) throw failure;
     // A repair request must not depend on a model being available.
     onAiFailure(failure);
-    return { turn: form, decidedBy: "fallback", modelId: null, usage: null };
+    return { turn: form, decidedBy: "fallback", modelId: null, promptVersion: null, usage: null };
   }
 
   const { turn, modelId, usage } = answer;
-  const byModel = (next: IntakeTurn): IntakeResult => ({ turn: next, decidedBy: "model", modelId, usage });
+  const promptVersion = PROMPTS.tenant_intake.version;
+  const byModel = (next: IntakeTurn): IntakeResult => ({
+    turn: next,
+    decidedBy: "model",
+    modelId,
+    promptVersion,
+    usage,
+  });
   switch (turn.kind) {
     case "question": {
       const asked = messages.filter((m) => m.role === "assistant").length;
-      if (asked >= MAX_QUESTIONS) return { turn: form, decidedBy: "fallback", modelId, usage };
+      if (asked >= MAX_QUESTIONS) {
+        return { turn: form, decidedBy: "fallback", modelId, promptVersion, usage };
+      }
       return byModel(turn);
     }
     case "draft": {
@@ -121,28 +126,18 @@ function emergency(
   };
 }
 
-async function askModel(
-  messages: IntakeMessage[],
-  { model, modelId, ensureCredentials }: ChatModel,
-): Promise<{ turn: ModelTurn; modelId: string; usage: Usage }> {
-  await ensureCredentials();
+async function askModel(messages: IntakeMessage[], chat: ChatModel) {
   const recent = messages.slice(-HISTORY_LIMIT);
   // Bedrock rejects a conversation that starts with the assistant, such as our own greeting.
   const conversation = recent.slice(recent.findIndex((m) => m.role === "tenant"));
-  const result = await generateText({
-    model,
-    instructions: INSTRUCTIONS,
+  const { output, usage } = await ask(chat, {
+    prompt: PROMPTS.tenant_intake,
     messages: conversation.map(({ role, text }) => ({
       role: role === "tenant" ? ("user" as const) : ("assistant" as const),
       content: text,
     })),
-    output: Output.object({ schema: ModelOutput }),
-    // Pinned: "auto" can change the mode when the model id changes.
-    providerOptions: { amazonBedrock: { structuredOutputMode: "jsonTool" } },
+    schema: ModelOutput,
     maxOutputTokens: 500,
-    maxRetries: 1,
-    timeout: env().AI_TIMEOUT_MS,
   });
-  const { inputTokens, outputTokens } = result.usage;
-  return { turn: result.output.turn, modelId, usage: { inputTokens, outputTokens } };
+  return { turn: output.turn, modelId: chat.modelId, usage };
 }

@@ -2,6 +2,7 @@
 
 const PROBLEMS = {
   malformed_body: [400, "Request body could not be read"],
+  sign_in_required: [403, "Staff account required"],
   not_found: [404, "Resource not found"],
   method_not_allowed: [405, "Method not allowed"],
   possible_duplicate: [409, "This problem may already be reported"],
