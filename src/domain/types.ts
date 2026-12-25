@@ -18,7 +18,13 @@ export type Category = (typeof CATEGORIES)[number];
 export const SEVERITIES = ["routine", "urgent", "emergency"] as const;
 export type Severity = (typeof SEVERITIES)[number];
 
-export const TRIGGERS = ["gas_smell", "flooding", "no_heat", "door_not_locking"] as const;
+export const TRIGGERS = [
+  "gas_smell",
+  "flooding",
+  "no_heat",
+  "door_not_locking",
+  "fire_or_electrical",
+] as const;
 export type Trigger = (typeof TRIGGERS)[number];
 
 export const DEADLINE_KINDS = ["respond", "complete"] as const;
@@ -26,6 +32,9 @@ export type DeadlineKind = (typeof DEADLINE_KINDS)[number];
 
 export const DEADLINE_BASES = ["statute", "policy"] as const;
 export type DeadlineBasis = (typeof DEADLINE_BASES)[number];
+
+// Longest text of one report, in characters.
+export const MAX_DESCRIPTION = 10_000;
 
 export const isMoreSevere = (a: Severity, b: Severity) =>
   SEVERITIES.indexOf(a) > SEVERITIES.indexOf(b);

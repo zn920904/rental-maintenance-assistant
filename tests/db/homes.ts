@@ -4,7 +4,7 @@ import { properties, units } from "@/db/schema";
 import type { ReportInput } from "@/db/tickets";
 import type { Jurisdiction } from "@/domain/types";
 
-export const SAFE = { gas_smell: false, flooding: false, no_heat: false, door_not_locking: false };
+export const SAFE = { gas_smell: false, flooding: false, no_heat: false, door_not_locking: false, fire_or_electrical: false };
 
 // Every test gets its own home, so tests never see each other's tickets.
 export async function newUnit(jurisdiction: Jurisdiction = "US-CA") {

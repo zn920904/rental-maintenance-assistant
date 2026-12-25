@@ -9,14 +9,15 @@ import {
 } from "@/domain/errors";
 import { Problem } from "./problem";
 
-type Handler<Ctx> = (req: Request, ctx: Ctx) => Promise<Response>;
+type Handler<Ctx> = (req: Request, ctx: Ctx, requestId: string) => Promise<Response>;
+type Route<Ctx> = (req: Request, ctx: Ctx) => Promise<Response>;
 
 // Gives every route the same request ids, error format and logging.
-export function route<Ctx>(handler: Handler<Ctx>): Handler<Ctx> {
+export function route<Ctx>(handler: Handler<Ctx>): Route<Ctx> {
   return async (req, ctx) => {
     const requestId = requestIdOf(req);
     try {
-      const res = await handler(req, ctx);
+      const res = await handler(req, ctx, requestId);
       res.headers.set("x-request-id", requestId);
       return res;
     } catch (err) {

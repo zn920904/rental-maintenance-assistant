@@ -1,0 +1,1 @@
+ALTER TYPE "public"."emergency_trigger" ADD VALUE 'fire_or_electrical';

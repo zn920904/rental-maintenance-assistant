@@ -1,0 +1,200 @@
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { AiCallError } from "@/ai/errors";
+import { runIntake, type IntakeMessage } from "@/ai/intake";
+import type { ChatModel } from "@/ai/model";
+import { awsError, fakeBedrock, textAnswer, turnAnswer } from "./fake-bedrock";
+
+const SAFE = { gas_smell: false, flooding: false, no_heat: false, door_not_locking: false, fire_or_electrical: false };
+const WINTER = new Date("2026-01-15T18:00:00Z");
+const SUMMER = new Date("2026-07-15T18:00:00Z");
+const DRAFT = { kind: "draft", message: "Is this right?", category: "plumbing", location: "kitchen", problem: "The tap drips" };
+const QUESTION = { kind: "question", message: "Which room?", quickReplies: ["Kitchen", "Bathroom"] };
+
+const tenant = (text: string): IntakeMessage => ({ role: "tenant", text });
+const assistant = (text: string): IntakeMessage => ({ role: "assistant", text });
+
+async function run(messages: IntakeMessage[], chat: ChatModel, { safety = SAFE, now = WINTER } = {}) {
+  const failures: AiCallError[] = [];
+  const home = { jurisdiction: "US-CA" as const, timeZone: "America/Los_Angeles" };
+  const result = await runIntake({ messages, safety, home }, async () => chat, (f) => failures.push(f), now);
+  return { ...result, failures: failures.map((f) => f.toLog()) };
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.resetModules();
+});
+
+describe("rules come before the model", () => {
+  test("an emergency is answered without calling the model", async () => {
+    const { chat, sent } = fakeBedrock(() => turnAnswer(DRAFT));
+    const { turn, decidedBy, modelId } = await run([tenant("I smell gas")], chat);
+    expect(sent).toHaveLength(0);
+    expect({ decidedBy, modelId }).toEqual({ decidedBy: "rules", modelId: null });
+    expect(turn).toMatchObject({
+      kind: "emergency",
+      safetyInstructions: [expect.stringContaining("Leave the home now")],
+      report: { category: "gas", description: "I smell gas", safety: { ...SAFE, gas_smell: true } },
+    });
+  });
+
+  test("an old message still counts, even behind a long conversation", async () => {
+    const { chat } = fakeBedrock(() => turnAnswer(DRAFT));
+    const chatter = Array.from({ length: 40 }, () => tenant("hello? anyone there?"));
+    const { decidedBy } = await run([tenant("I smell gas"), ...chatter], chat);
+    expect(decidedBy).toBe("rules");
+  });
+
+  test("words of the assistant cannot trigger an emergency", async () => {
+    const { chat } = fakeBedrock(() => turnAnswer(DRAFT));
+    const { turn } = await run([tenant("tap"), assistant("Do you smell gas?"), tenant("no")], chat);
+    expect(turn.kind).toBe("draft");
+  });
+});
+
+describe("the model proposes, the rules decide", () => {
+  test("a draft keeps the tenant's own words, not the model's summary", async () => {
+    const { chat } = fakeBedrock(() => turnAnswer(DRAFT));
+    const messages = [tenant("tap drips since Monday"), assistant("Which room?"), tenant("kitchen")];
+    const { turn, decidedBy, usage } = await run(messages, chat);
+    expect(decidedBy).toBe("model");
+    expect(usage).toEqual({ inputTokens: 700, outputTokens: 60 });
+    expect(turn).toEqual({
+      kind: "draft",
+      message: "Is this right?",
+      location: "kitchen",
+      problem: "The tap drips",
+      report: { category: "plumbing", description: "tap drips since Monday\nkitchen", safety: SAFE },
+    });
+  });
+
+  const noHeat = { kind: "emergency", message: "Stay warm.", trigger: "no_heat", problem: "Radiators are cold" };
+
+  test("the model can raise an emergency that the keywords missed", async () => {
+    const { chat } = fakeBedrock(() => turnAnswer(noHeat));
+    const { turn, decidedBy } = await run([tenant("the radiators are stone cold")], chat);
+    expect(decidedBy).toBe("model");
+    expect(turn).toMatchObject({ kind: "emergency", report: { category: "heating", safety: { no_heat: true } } });
+    // Only reviewed safety text is shown, never the model's.
+    expect(JSON.stringify(turn)).not.toContain("Stay warm.");
+  });
+
+  test("the rules decide that cold radiators in July are not an emergency", async () => {
+    const { chat } = fakeBedrock(() => turnAnswer(noHeat));
+    const { turn } = await run([tenant("the radiators are stone cold")], chat, { now: SUMMER });
+    expect(turn).toMatchObject({ kind: "draft", report: { category: "heating", safety: { no_heat: true } } });
+  });
+
+  test("the plain form appears instead of a fourth question", async () => {
+    const { chat } = fakeBedrock(() => turnAnswer(QUESTION));
+    const round = [assistant("Which room?"), tenant("not sure")];
+    const start = tenant("it is broken");
+    expect((await run([start, ...round, ...round], chat)).turn.kind).toBe("question");
+    expect((await run([start, ...round, ...round, ...round], chat)).turn.kind).toBe("form");
+  });
+});
+
+describe("a tenant can always report, whatever the model does", () => {
+  const FORM = { kind: "form", report: { category: null, description: "call 555-0100", safety: SAFE } };
+
+  test.each([
+    [403, "AccessDeniedException", "access_denied"],
+    [400, "ValidationException", "bad_request"],
+    [408, "ModelTimeoutException", "timeout"],
+    [424, "ModelErrorException", "upstream_error"],
+    [429, "ThrottlingException", "throttled"],
+    [500, "InternalServerException", "upstream_error"],
+  ])("%i %s", async (status, name, reason) => {
+    const { chat } = fakeBedrock(() => awsError(status, name));
+    const { turn, decidedBy, failures } = await run([tenant("call 555-0100")], chat);
+    expect({ turn, decidedBy }).toEqual({ turn: FORM, decidedBy: "fallback" });
+    expect(failures).toEqual([{ reason, name: "APICallError", status, awsError: name }]);
+  });
+
+  test.each([
+    ["an unknown category", turnAnswer({ ...DRAFT, category: "garden 555-0100" })],
+    ["five quick replies", turnAnswer({ ...QUESTION, quickReplies: ["a", "b", "c", "d", "555-0100"] })],
+    ["a missing field", turnAnswer({ ...DRAFT, location: undefined, message: "555-0100" })],
+    ["plain text", textAnswer("Sure, I will call 555-0100!")],
+  ])("%s is invalid output, and the log does not quote it", async (_name, response) => {
+    const { chat } = fakeBedrock(() => response);
+    const { turn, failures } = await run([tenant("call 555-0100")], chat);
+    expect(turn).toEqual(FORM);
+    expect(failures).toMatchObject([{ reason: "invalid_output" }]);
+    expect(JSON.stringify(failures)).not.toContain("555-0100");
+  });
+
+  test("a model that never answers", async () => {
+    vi.stubEnv("AI_TIMEOUT_MS", "30");
+    vi.resetModules();
+    const fresh = await import("@/ai/intake");
+    const { chat } = fakeBedrock(() => new Promise<Response>((done) => setTimeout(done, 3000, awsError(500, "Late"))));
+    const failed = vi.fn();
+    const home = { jurisdiction: "US-CA" as const, timeZone: "America/Los_Angeles" };
+    const { turn } = await fresh.runIntake(
+      { messages: [tenant("call 555-0100")], safety: SAFE, home },
+      async () => chat,
+      failed,
+    );
+    expect(turn).toEqual(FORM);
+    expect(failed.mock.calls[0][0]).toMatchObject({ reason: "timeout" });
+  });
+
+  test("missing credentials", async () => {
+    const { chat, sent } = fakeBedrock(() => turnAnswer(DRAFT));
+    const ensureCredentials = async () => {
+      throw new AiCallError("no_credentials", { name: "CredentialsProviderError" });
+    };
+    const { turn, failures } = await run([tenant("call 555-0100")], { ...chat, ensureCredentials });
+    expect(turn).toEqual(FORM);
+    expect(sent).toHaveLength(0);
+    expect(failures).toEqual([{ reason: "no_credentials", name: "CredentialsProviderError" }]);
+  });
+
+  test("a bug in our own code is not hidden as a model failure", async () => {
+    const { chat } = fakeBedrock(() => turnAnswer(DRAFT));
+    const ensureCredentials = async () => {
+      throw new TypeError("x is undefined");
+    };
+    await expect(run([tenant("tap")], { ...chat, ensureCredentials })).rejects.toThrow(TypeError);
+  });
+});
+
+describe("the request that Bedrock receives", () => {
+  test("one forced tool that carries the schema, with every kind of turn", async () => {
+    const { chat, sent } = fakeBedrock(() => turnAnswer(DRAFT));
+    await run([tenant("tap drips")], chat);
+    const { tools, toolChoice } = sent[0].toolConfig;
+    expect(tools.map((t) => t.toolSpec.name)).toEqual(["json"]);
+    expect(toolChoice).toEqual({ any: {} });
+    const schema = tools[0].toolSpec.inputSchema.json as {
+      properties: { turn: { anyOf: { properties: { kind: { const: string } } }[] } };
+    };
+    expect(schema.properties.turn.anyOf.map((v) => v.properties.kind.const)).toEqual([
+      "question",
+      "draft",
+      "emergency",
+    ]);
+    // Decisions that belong to the rules are not even offered to the model.
+    expect(JSON.stringify(schema)).not.toMatch(/severity|deadline|cost/i);
+  });
+
+  test("starts with the tenant and keeps their words out of the instructions", async () => {
+    const { chat, sent } = fakeBedrock(() => turnAnswer(DRAFT));
+    await run([assistant("Hi! How can I help?"), tenant("tap drips"), assistant("Where?"), tenant("sink")], chat);
+    expect(sent[0].messages.map((m) => [m.role, m.content[0].text])).toEqual([
+      ["user", "tap drips"],
+      ["assistant", "Where?"],
+      ["user", "sink"],
+    ]);
+    expect(sent[0].system[0].text).not.toContain("tap drips");
+  });
+
+  test("sends only the end of a long conversation", async () => {
+    const { chat, sent } = fakeBedrock(() => turnAnswer(DRAFT));
+    const long = Array.from({ length: 50 }, (_, i) => [tenant(`t${i}`), assistant(`a${i}`)]).flat();
+    await run([...long, tenant("tap drips")], chat);
+    expect(sent[0].messages.length).toBeLessThanOrEqual(30);
+    expect(sent[0].messages.at(-1)?.content[0].text).toBe("tap drips");
+  });
+});

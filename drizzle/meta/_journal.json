@@ -8,6 +8,13 @@
       "when": 1798161918956,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798170167614,
+      "tag": "0001_fire_or_electrical_trigger",
+      "breakpoints": true
     }
   ]
 }

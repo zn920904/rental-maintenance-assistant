@@ -1,0 +1,46 @@
+import * as z from "zod";
+import { CATEGORIES, TRIGGERS } from "@/domain/types";
+
+// What the model may answer. It reports facts; it has no field for severity, deadlines or cost,
+// because rules decide those.
+
+const message = z
+  .string()
+  .trim()
+  .min(1)
+  .max(400)
+  .describe("What to say to the tenant, in the tenant's language");
+const problem = z.string().trim().min(1).max(300).describe("The problem in one plain sentence");
+
+export const QuestionTurn = z.object({
+  kind: z.literal("question"),
+  message,
+  quickReplies: z
+    .array(z.string().trim().min(1).max(40))
+    .max(4)
+    .describe("Up to 4 short answers to tap; empty if free text is better"),
+});
+
+export const DraftTurn = z.object({
+  kind: z.literal("draft"),
+  message,
+  category: z.enum(CATEGORIES).describe("The trade that is needed; other if none fits"),
+  // Required and nullable: models skip optional fields, but null is an explicit answer.
+  location: z.string().trim().min(1).max(80).nullable().describe("Room or fixture, or null if unknown"),
+  problem,
+});
+
+export const EmergencyTurn = z.object({
+  kind: z.literal("emergency"),
+  message,
+  trigger: z.enum(TRIGGERS).describe("The danger the tenant described"),
+  problem,
+});
+
+// z.union becomes "anyOf", which every structured-output mode accepts;
+// z.discriminatedUnion would become "oneOf".
+export const ModelTurn = z.union([QuestionTurn, DraftTurn, EmergencyTurn]);
+export type ModelTurn = z.infer<typeof ModelTurn>;
+
+// A tool schema must be an object at the top level.
+export const ModelOutput = z.object({ turn: ModelTurn });

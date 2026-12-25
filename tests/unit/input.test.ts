@@ -7,7 +7,7 @@ const VALID = {
   clientRequestId: "6f1d2a0e-7a53-4a0f-9d3e-2f6d0c1b7a11",
   category: "plumbing",
   description: "The tap drips",
-  safety: { gas_smell: false, flooding: false, no_heat: false, door_not_locking: false },
+  safety: { gas_smell: false, flooding: false, no_heat: false, door_not_locking: false, fire_or_electrical: false },
 };
 
 describe("ReportBody", () => {

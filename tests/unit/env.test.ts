@@ -10,6 +10,12 @@ test("treats an empty value as unset", () => {
 test.each([
   ["an unknown environment", { DATABASE_URL, APP_ENV: "prod" }, "APP_ENV"],
   ["a missing database URL", {}, "DATABASE_URL"],
+  ["the mock model in production", { DATABASE_URL, APP_ENV: "production" }, "AI_PROVIDER"],
+  [
+    "a us. model called from Europe",
+    { DATABASE_URL, AI_PROVIDER: "bedrock", AWS_REGION: "eu-west-1" },
+    "BEDROCK_MODEL_ID",
+  ],
   ["a URL without postgres://", { DATABASE_URL: "localhost:5434" }, "DATABASE_URL"],
 ])("rejects %s", (_name, source, key) => {
   expect(() => parseEnv(source)).toThrow(key);

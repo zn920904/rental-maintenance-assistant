@@ -2,8 +2,8 @@
 
 | Part | Status |
 |---|---|
-| Emergency rules, deadlines, duplicate handling, ticket history | Implemented |
-| Sign-in and access control, photos, AI classification, cost responsibility | Planned |
+| Emergency rules, deadlines, duplicate handling, ticket history, AI intake | Implemented |
+| Sign-in and access control, photos, cost responsibility | Planned |
 | Vendor scheduling, notifications and escalation, web pages, Salesforce | Planned |
 
 ## Reports and tickets
@@ -23,7 +23,7 @@ A **report** is one message from a tenant. A **ticket** is one problem that need
 | # | Step | Layers |
 |---|---|---|
 | 1 | The tenant opens the app from the resident portal. A single-use code is exchanged for a session; the URL carries no personal data. | frontend, identity, fast state |
-| 2 | The tenant answers four yes/no safety questions, then describes the problem. | frontend |
+| 2 | The tenant answers five yes/no safety questions, then describes the problem. | frontend |
 | 3 | Emergency rules run on the answers and the text. A match skips the model: show safety instructions, open an emergency work order, page the manager. | app data, integration |
 | 4 | Photos upload to a private quarantine bucket. A worker re-encodes them without metadata and only then makes them readable. | files, integration |
 | 5 | The server loads the unit, its appliances and warranty dates. | system of record, app data |
@@ -43,10 +43,30 @@ A **report** is one message from a tenant. A **ticket** is one problem that need
 
 | Trigger | First response |
 |---|---|
-| Gas smell | Leave the unit, do not use switches or flames, call the gas utility or emergency services from outside |
+| Gas smell or carbon monoxide | Leave the unit, do not use switches or flames, call the gas utility or emergency services from outside |
+| Fire, smoke, burning smell, sparks or electric shock | Get everyone out and call emergency services from outside; no water on an electrical fire |
 | Flooding | Shut off the water if it is safe; stay away from water near electricity |
 | No heat | Emergency only inside the heating season configured for the jurisdiction, in the time zone of the home. Otherwise urgent |
 | Entry door does not lock | Same-day lock vendor |
+
+## AI intake
+
+`POST /api/intake` returns the next step of a conversation. It stores nothing; `POST /api/reports` stays the only way to create a ticket, and it runs the rules again.
+
+| Decision | Reason |
+|---|---|
+| The rules read every tenant message before the model is called | An emergency never waits for the model, and a long conversation cannot push it out of view |
+| The output schema has no field for severity, deadline or cost | The model cannot decide what it is not asked |
+| When the model names a danger, the rules run again with that answer | Cold radiators are an emergency in January and not in July |
+| An emergency shows only our reviewed safety text | A model must not improvise safety advice |
+| Any model failure returns the plain form with status 200 | A repair request is a duty of the landlord, not a feature of the assistant |
+| The report keeps the tenant's own words | A ticket can become evidence in a dispute, so a summary must not replace the original |
+| After three questions the tenant gets the form | A tenant is never stuck in a conversation, and the cost has a limit |
+| The assistant gives no repair instructions | A tenant who is hurt while following them is a liability |
+
+The model's answer is checked against the schema after the call, because the schema sent to the model is guidance and not a guarantee. The log holds the reason of a failure and never the model's raw answer, which often repeats what the tenant wrote.
+
+Known limits: the conversation comes from the client, so earlier assistant messages can be forged. How often the model picks the right category has not been measured yet.
 
 ## Cost responsibility
 

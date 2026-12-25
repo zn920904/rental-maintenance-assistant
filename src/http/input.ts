@@ -1,28 +1,44 @@
 import * as z from "zod";
 import { NotFoundError } from "@/domain/errors";
-import { CATEGORIES } from "@/domain/types";
+import { CATEGORIES, MAX_DESCRIPTION } from "@/domain/types";
 import { Problem } from "./problem";
 
 export const MAX_BODY_BYTES = 64 * 1024;
+
+const tenantText = z
+  .string()
+  .trim()
+  .min(1, "must not be empty")
+  .max(MAX_DESCRIPTION)
+  .refine((s) => !s.includes("\0") && s.isWellFormed(), "contains characters that cannot be stored");
+
+// Every answer is required: a missing answer must not look like "no".
+const safetyAnswers = z.object({
+  gas_smell: z.boolean(),
+  flooding: z.boolean(),
+  no_heat: z.boolean(),
+  door_not_locking: z.boolean(),
+  fire_or_electrical: z.boolean(),
+});
+
+export const IntakeBody = z.object({
+  unitId: z.uuid(),
+  safety: safetyAnswers,
+  // Generous: refusing a long conversation could hide an emergency in its last message.
+  messages: z
+    .array(z.object({ role: z.enum(["tenant", "assistant"]), text: tenantText }))
+    .min(1)
+    .max(200)
+    .refine((list) => list.at(-1)?.role === "tenant", "the last message must be from the tenant"),
+});
 
 export const ReportBody = z.object({
   unitId: z.uuid(),
   // Chosen by the client and sent again unchanged on a retry.
   clientRequestId: z.uuid(),
   category: z.enum(CATEGORIES),
-  description: z
-    .string()
-    .trim()
-    .min(1, "must not be empty")
-    .max(4000)
-    .refine((s) => !s.includes("\0") && s.isWellFormed(), "contains characters that cannot be stored"),
-  // All four answers are required: a missing answer must not look like "no".
-  safety: z.object({
-    gas_smell: z.boolean(),
-    flooding: z.boolean(),
-    no_heat: z.boolean(),
-    door_not_locking: z.boolean(),
-  }),
+  description: tenantText,
+  safety: safetyAnswers,
   sameAs: z.union([z.literal("none"), z.uuid()], 'must be a ticket id or "none"').optional(),
 });
 

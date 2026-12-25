@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { safetyInstructions, triage } from "@/domain/triage";
 import type { Category, Jurisdiction, Trigger } from "@/domain/types";
 
-const SAFE = { gas_smell: false, flooding: false, no_heat: false, door_not_locking: false };
+const SAFE = { gas_smell: false, flooding: false, no_heat: false, door_not_locking: false, fire_or_electrical: false };
 const WINTER = new Date("2026-01-15T18:00:00Z");
 const SUMMER = new Date("2026-07-15T18:00:00Z");
 
@@ -24,6 +24,7 @@ describe("safety answers", () => {
     ["flooding", "plumbing"],
     ["no_heat", "heating"],
     ["door_not_locking", "lock"],
+    ["fire_or_electrical", "electrical"],
   ])("%s is an emergency even when the text says nothing", (trigger, category) => {
     expect(run("please help", { [trigger]: true })).toEqual({
       category,
@@ -52,6 +53,15 @@ describe("keywords catch an emergency when every answer is no", () => {
     ["The front door won't lock", "door_not_locking"],
     ["The door will not close", "door_not_locking"],
     ["门锁坏了", "door_not_locking"],
+    ["The carbon monoxide detector is going off", "gas_smell"],
+    ["Sparks came out of the outlet", "fire_or_electrical"],
+    ["There is a burning smell near the panel", "fire_or_electrical"],
+    ["It smells like burning", "fire_or_electrical"],
+    ["Smoke is coming from the dryer", "fire_or_electrical"],
+    ["The light switch shocked me", "fire_or_electrical"],
+    ["The smoke alarm keeps going off", "fire_or_electrical"],
+    ["插座冒烟了", "fire_or_electrical"],
+    ["Huele a quemado", "fire_or_electrical"],
   ])("%s", (description, trigger) => {
     expect(run(description)).toMatchObject({ severity: "emergency", triggers: [trigger] });
   });
@@ -60,7 +70,15 @@ describe("keywords catch an emergency when every answer is no", () => {
     expect(run("There is no gas smell").severity).toBe("emergency");
   });
 
-  test.each(["The kitchen tap drips", "The gas stove knob is loose", "A cupboard door is scratched"])(
+  test.each([
+    "The kitchen tap drips",
+    "The gas stove knob is loose",
+    "A cupboard door is scratched",
+    "The smoke detector needs a new battery",
+    "The carbon monoxide detector needs a new battery",
+    "The fireplace door is stuck",
+    "A stove burner does not light",
+  ])(
     "leaves an ordinary problem alone: %s",
     (description) => {
       expect(run(description).triggers).toEqual([]);

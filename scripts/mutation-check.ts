@@ -39,6 +39,18 @@ const MISTAKES: [string, string, string, string][] = [
   ["apply one state's rule everywhere", "src/domain/deadlines.ts", "(r.jurisdiction ?? jurisdiction) === jurisdiction &&", ""],
   ["log what a tenant wrote", "src/http/handler.ts", "?.slice(messageStart + err.message.length)", "?.slice(0)"],
   ["read an upload to the end", "src/http/input.ts", "if (size > MAX_BODY_BYTES) {", "if (false) {"],
+  ["ask the model before the rules", "src/ai/intake.ts", 'if (ruled.severity === "emergency") {', "if (false) {"],
+  ["check only the newest message for danger", "src/ai/intake.ts", 'messages.filter((m) => m.role === "tenant")', "messages.slice(-1)"],
+  ["fail the request when the model fails", "src/ai/intake.ts", "onAiFailure(failure);", "throw failure;"],
+  ["hide our own bugs as model failures", "src/ai/intake.ts", "if (!(failure instanceof AiCallError)) throw failure;", 'if (!(failure instanceof AiCallError)) return { turn: form, decidedBy: "fallback", modelId: null, usage: null };'],
+  ["let the model decide what an emergency is", "src/ai/intake.ts", 'if (result.severity === "emergency") return byModel', "if (true) return byModel"],
+  ["store the model's summary as the tenant's words", "src/ai/intake.ts", "report: { category, description, safety } });\n    }\n    case", "report: { category, description: problem, safety } });\n    }\n    case"],
+  ["ask questions for ever", "src/ai/intake.ts", "if (asked >= MAX_QUESTIONS)", "if (false)"],
+  ["let the output mode change with the model", "src/ai/intake.ts", 'structuredOutputMode: "jsonTool"', 'structuredOutputMode: "outputFormat"'],
+  ["start the conversation with our greeting", "src/ai/intake.ts", 'recent.slice(recent.findIndex((m) => m.role === "tenant"))', "recent"],
+  ["wait for the model without a limit", "src/ai/intake.ts", "timeout: env().AI_TIMEOUT_MS,", ""],
+  ["log the model's raw answer", "src/ai/errors.ts", 'new AiCallError("invalid_output", { name: err.name })', 'new AiCallError("invalid_output", { name: err.name + ("text" in err ? err.text : "") })'],
+  ["allow the mock model in production", "src/config/env.ts", 'env.APP_ENV !== "development" && env.AI_PROVIDER === "mock"', "false"],
 ];
 
 const directory = mkdtempSync(join(tmpdir(), "mutation-"));

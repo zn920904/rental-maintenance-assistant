@@ -2,11 +2,13 @@
 
 A service that turns a tenant's repair request into one ticket with a severity, a deadline and a history.
 
-**Status: early development.** The reporting API works. Sign-in, photos, AI classification, cost responsibility, vendor scheduling and the web pages are not built yet. There is no access control, so do not deploy it publicly.
+**Status: early development.** The reporting API and the AI intake work, but the intake has so far been tested only with a mock model and a fake Bedrock server. Sign-in, photos, cost responsibility, vendor scheduling and the web pages are not built yet. There is no access control, so do not deploy it publicly.
 
 ## What works today
 
-- **Emergencies are decided by rules, not by a model.** Four safety questions and keywords detect gas, flooding, missing heat in the heating season and a door that does not lock.
+- **Emergencies are decided by rules, not by a model.** Five safety questions and keywords detect gas, fire and electrical danger, flooding, missing heat in the heating season and a door that does not lock.
+- **The model proposes, the rules decide.** The model turns a conversation into a question, a draft report or an emergency. It can raise an emergency but cannot set severity, deadlines or cost.
+- **Reporting never depends on the model.** If the model is slow, down or gives an invalid answer, the tenant gets the plain form.
 - **One problem, one ticket.** A retried request is stored once. A second report of the same problem is matched to the open ticket, even when two people send it at the same moment.
 - **Deadlines are data.** Rules for California and Alabama sit next to company policy. The earliest one wins, and the ticket keeps a copy of the rule that was used.
 - **Logs hold identifiers only**, never what a tenant wrote.
@@ -35,14 +37,27 @@ curl -s localhost:3001/api/reports -H 'content-type: application/json' -d '{
   "clientRequestId": "6f1d2a0e-7a53-4a0f-9d3e-2f6d0c1b7a11",
   "category": "plumbing",
   "description": "The kitchen tap drips",
-  "safety": { "gas_smell": false, "flooding": false, "no_heat": false, "door_not_locking": false }
+  "safety": { "gas_smell": false, "flooding": false, "no_heat": false, "door_not_locking": false, "fire_or_electrical": false }
 }'
 ```
+
+Or describe it in your own words first:
+
+```bash
+curl -s localhost:3001/api/intake -H 'content-type: application/json' -d '{
+  "unitId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  "messages": [{ "role": "tenant", "text": "The kitchen tap drips" }],
+  "safety": { "gas_smell": false, "flooding": false, "no_heat": false, "door_not_locking": false, "fire_or_electrical": false }
+}'
+```
+
+The answers come from a mock model and start with `[mock]`. To use Claude on Amazon Bedrock, sign in with the AWS CLI and start the server with `AI_PROVIDER=bedrock pnpm dev`. Bedrock charges per token.
 
 ## API
 
 | Method and path | Does | Answers |
 |---|---|---|
+| `POST /api/intake` | Next step of a conversation: `question`, `draft`, `emergency` or `form`. Stores nothing | 200 |
 | `POST /api/reports` | Reports a problem | 201 stored, 200 retry, 409 possible duplicate |
 | `GET /api/tickets/:id` | Ticket with deadlines, reports and history | 200 |
 | `PATCH /api/tickets/:id` | Closes a ticket as `resolved` or `cancelled` | 200, 409 already closed |

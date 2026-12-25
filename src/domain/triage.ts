@@ -2,7 +2,7 @@ import type { Category, Jurisdiction, Severity, Trigger } from "./types";
 
 // Emergency triage. It never calls a model, so it also works when no model is available.
 
-// Four yes/no questions that every tenant answers. They are the primary signal:
+// Yes/no questions that every tenant answers. They are the primary signal:
 // keywords miss paraphrases, other languages and photo-only reports.
 export type SafetyAnswers = Record<Trigger, boolean>;
 
@@ -11,11 +11,21 @@ type EmergencyRule = { category: Category; keywords: RegExp; instructions: strin
 // In order of danger: the first match decides the category.
 // Keywords are a second signal and prefer false alarms: "no gas smell" also matches.
 const EMERGENCY_RULES: Record<Trigger, EmergencyRule> = {
+  // Also covers carbon monoxide: the first response is the same.
   gas_smell: {
     category: "gas",
-    keywords: /smell\w*\s+(of\s+|like\s+)?gas|gas\s+(smell|leak|odou?r)|rotten eggs?|煤气|燃气|olor a gas|fuga de gas/i,
+    keywords:
+      /smell\w*\s+(of\s+|like\s+)?gas|gas\s+(smell|leak|odou?r)|rotten eggs?|煤气|燃气|olor a gas|fuga de gas|carbon monoxide(?!\s+(alarm|detector))|(carbon monoxide|\bco)\s+(alarm|detector)\s+(is\s+|keeps\s+)?(going off|sounding|beeping)|一氧化碳/i,
     instructions:
       "Leave the home now. Do not use switches, phones or flames inside. Call the gas utility or 911 from outside.",
+  },
+  fire_or_electrical: {
+    category: "electrical",
+    // A smoke detector with an empty battery or a stuck fire door is not a fire.
+    keywords:
+      /\bsmok(e|ing)\b(?!\s+(detector|alarm))|\b(on fire|fire)\b(?!\s*(place|alarm|detector|door|escape|extinguisher))|(smoke|fire)\s+(detector|alarm)\s+(is\s+|keeps\s+)?(going off|sounding)|\bflames\b|burn(ing|t)\s+(smell|odou?r|plastic)|smell\w*\s+(\w+\s+)?burn|\bspark(s|ed|ing)?\b|(electric(al)?|got an?|gave me an?)\s+shock|\bshocked\s+(me|my|him|her)\b|着火|起火|冒烟|烧焦|焦味|火花|漏电|触电|incendio|fuego|(?<!detector de )\bhumo\b|chispas|(huele|olor) a quemado/i,
+    instructions:
+      "If there is fire, smoke or a burning smell, get everyone out and call 911 from outside. Do not touch the outlet or appliance, and never put water on an electrical fire.",
   },
   flooding: {
     category: "plumbing",

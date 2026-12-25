@@ -1,10 +1,28 @@
 import "server-only";
 import * as z from "zod";
 
-const EnvSchema = z.object({
-  APP_ENV: z.enum(["development", "staging", "production"]).default("development"),
-  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/, error: "must be a postgres:// URL" }),
-});
+const EnvSchema = z
+  .object({
+    APP_ENV: z.enum(["development", "staging", "production"]).default("development"),
+    DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/, error: "must be a postgres:// URL" }),
+    AI_PROVIDER: z.enum(["bedrock", "mock"]).default("mock"),
+    AWS_REGION: z.string().min(1).default("us-west-2"),
+    BEDROCK_MODEL_ID: z.string().min(1).default("us.anthropic.claude-haiku-4-5-20251001-v1:0"),
+    // Short, because the tenant can continue with the plain form.
+    AI_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
+  })
+  .superRefine((env, ctx) => {
+    const reject = (key: string, message: string) =>
+      ctx.addIssue({ code: "custom", path: [key], message });
+    if (env.APP_ENV !== "development" && env.AI_PROVIDER === "mock") {
+      reject("AI_PROVIDER", `must be "bedrock" when APP_ENV is ${env.APP_ENV}`);
+    }
+    // A "us." or "eu." model id works only from a region in that geography.
+    const geography = env.BEDROCK_MODEL_ID.match(/^(us|eu)\./)?.[1];
+    if (env.AI_PROVIDER === "bedrock" && geography && !env.AWS_REGION.startsWith(`${geography}-`)) {
+      reject("BEDROCK_MODEL_ID", `a "${geography}." model can't be called from ${env.AWS_REGION}`);
+    }
+  });
 export type Env = z.infer<typeof EnvSchema>;
 
 export function parseEnv(source: Record<string, string | undefined>): Env {
