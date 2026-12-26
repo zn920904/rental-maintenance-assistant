@@ -81,9 +81,28 @@ Before a draft, the model calls `findTickets` with a trade. It gets the open tic
 | At most three steps, counting the answer | Lookup and answer need two, and one is left for a second lookup or a corrected mistake. Each step is a paid call |
 | A failed search returns "not available" | The report matters more than the lookup, and a database error contains the query and its values |
 
-A tool costs one extra model call. Homes usually have few tickets, so putting them into the first request may be cheaper. That has to be measured with the real model.
+A tool costs one extra model call. The size of the real requests, with three tickets found and about four characters per token:
+
+| Way | Model calls | Input |
+|---|---|---|
+| Tool, as built | 2 | about 2,500 tokens |
+| Tickets of all trades in the first request (estimate) | 1 | about 1,150 tokens |
+
+For homes with few tickets, the second way would halve the input and save the wait for one call. The tool stays until both ways have been compared for the quality of the answers with the real model. If the quality is the same, the tool should go.
 
 Known limit: a home has no tenancy dates yet, so a new tenant can see that something was repaired before they moved in, but not what was written.
+
+## Trades, rooms and the prompt cache
+
+| Decision | Reason |
+|---|---|
+| The lists of trades and rooms in the prompt are generated from the lists that the API and the database use | They cannot disagree, and a new room is a new prompt version |
+| The model writes the room as text, and the server turns it into a value from the list | With a strict list in the schema, "Kitchen sink" would cost the tenant the whole draft |
+| A room that contradicts the tenant's words, is unknown or names two rooms becomes empty | A wrong room sends the repair person to the wrong place. An empty one is asked for |
+| In an emergency the room comes from the tenant's words, without a model | It helps the person who goes there, and it must work when the model does not |
+| Bedrock may cache the tools and instructions of an intake, but not of a brief | An intake with a lookup reads them again within seconds. A brief is one call, so it would pay extra for writing the cache and rarely read it |
+
+The fixed start of an intake is about 1,150 tokens. Models cache only above a minimum size. For the default model, Claude Haiku 4.5, the stated minimum is 4,096 tokens, so the cache should do nothing today and cost nothing. This has not been confirmed with a real call yet. `cacheReadTokens` and `cacheWriteTokens` in every answer will show it.
 
 ## Streaming the intake
 

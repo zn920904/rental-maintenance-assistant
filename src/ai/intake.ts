@@ -2,6 +2,7 @@ import "server-only";
 import type { ToolSet } from "ai";
 import { CancelledError } from "@/domain/errors";
 import { safetyInstructions, triage, type SafetyAnswers } from "@/domain/triage";
+import { groundRoom, roomFromWords, type Room, type RoomMatch } from "@/domain/rooms";
 import { MAX_DESCRIPTION, type Category, type Jurisdiction, type Trigger } from "@/domain/types";
 import { ask, type Preview, type Usage } from "./ask";
 import { AiCallError, toAiCallError } from "./errors";
@@ -19,15 +20,21 @@ export type IntakeInput = {
 };
 
 // The fields to send to POST /api/reports. `null` means the tenant still has to choose.
-type ReportFields = { category: Category | null; description: string; safety: SafetyAnswers };
+type ReportFields = {
+  category: Category | null;
+  room: Room | null;
+  description: string;
+  safety: SafetyAnswers;
+};
 
 export type IntakeTurn =
   | { kind: "question"; message: string; quickReplies: string[] }
   | {
       kind: "draft";
       message: string;
-      location: string | null;
       problem: string;
+      // How the model's room was read. Many "unknown" results mean the prompt does not work.
+      roomMatch: RoomMatch;
       // A suggestion. The tenant decides whether it is the same problem ("sameAs" of the report).
       relatedTicket: RelatedTicket | null;
       report: ReportFields;
@@ -73,16 +80,17 @@ export async function runIntake(
   // The tenant's own words become the record, not the model's summary of them.
   const words = messages.filter((m) => m.role === "tenant").map((m) => m.text).join("\n");
   const description = words.slice(0, MAX_DESCRIPTION).toWellFormed().trimEnd();
+  const roomInWords = roomFromWords(words);
   const triageWith = (answers: SafetyAnswers) =>
     triage({ category: "other", description: words, safety: answers, ...home, now });
 
   // Rules first, over everything the tenant wrote, before the history is shortened.
   const ruled = triageWith(safety);
   if (ruled.severity === "emergency") {
-    return { turn: emergency(ruled, description, safety), decidedBy: "rules", ...WITHOUT_MODEL };
+    return { turn: emergency(ruled, roomInWords, description, safety), decidedBy: "rules", ...WITHOUT_MODEL };
   }
 
-  const form: IntakeTurn = { kind: "form", report: { category: null, description, safety } };
+  const form: IntakeTurn = { kind: "form", report: { category: null, room: roomInWords, description, safety } };
   const mayAsk = messages.filter((m) => m.role === "assistant").length < MAX_QUESTIONS;
   const preview = onText && previewOf(mayAsk ? ["question", "draft"] : ["draft"], onText, onReset);
   const { tools, ticketFor } = intakeTools(findTickets, now);
@@ -105,29 +113,30 @@ export async function runIntake(
       if (mayAsk) return byModel(turn);
       return { turn: form, decidedBy: "fallback", ...details };
     case "draft": {
-      const { message, location, problem, category } = turn;
+      const { message, problem, category } = turn;
+      const { room, match: roomMatch } = groundRoom(turn.room, words);
       return byModel({
         kind: "draft",
         message,
-        location,
         problem,
+        roomMatch,
         // Only a ticket that was found in this request counts, whatever the model writes here.
         relatedTicket: ticketFor(turn.relatedTicket),
-        report: { category, description, safety },
+        report: { category, room, description, safety },
       });
     }
     case "emergency": {
       // The model names the danger. The rules decide what it means, for example no heat in July.
       const answers = { ...safety, [turn.trigger]: true };
       const result = triageWith(answers);
-      if (result.severity === "emergency") return byModel(emergency(result, description, answers));
+      if (result.severity === "emergency") return byModel(emergency(result, roomInWords, description, answers));
       return byModel({
         kind: "draft",
         message: turn.message,
-        location: null,
         problem: turn.problem,
+        roomMatch: "none",
         relatedTicket: null,
-        report: { category: result.category, description, safety: answers },
+        report: { category: result.category, room: roomInWords, description, safety: answers },
       });
     }
   }
@@ -158,6 +167,7 @@ function previewOf(
 
 function emergency(
   { category, triggers }: { category: Category; triggers: Trigger[] },
+  room: Room | null,
   description: string,
   answers: SafetyAnswers,
 ): IntakeTurn {
@@ -166,7 +176,7 @@ function emergency(
   return {
     kind: "emergency",
     safetyInstructions: safetyInstructions(triggers),
-    report: { category, description, safety },
+    report: { category, room, description, safety },
   };
 }
 

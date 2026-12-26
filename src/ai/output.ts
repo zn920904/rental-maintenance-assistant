@@ -26,7 +26,8 @@ export const DraftTurn = z.object({
   message,
   category: z.enum(CATEGORIES).describe("The trade that is needed; other if none fits"),
   // Required and nullable: models skip optional fields, but null is an explicit answer.
-  location: z.string().trim().min(1).max(80).nullable().describe("Room or fixture, or null if unknown"),
+  // Not an enum: "Kitchen" would then cost the tenant the whole draft. The server corrects it.
+  room: z.string().max(100).nullable().describe("The room, exactly as listed in the instructions, or null"),
   problem,
   // Generous: a wrong ref is dropped later and must not cost the tenant the whole draft.
   relatedTicket: z

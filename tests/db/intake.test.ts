@@ -1,10 +1,13 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { afterAll, afterEach, describe, expect, test, vi } from "vitest";
 import { POST } from "@/app/api/intake/route";
 import { POST as report } from "@/app/api/reports/route";
 import { AiCallError } from "@/ai/errors";
 import * as model from "@/ai/model";
 import { db } from "@/db/client";
+import { reports } from "@/db/schema";
+import { RequestIdReusedError } from "@/domain/errors";
 import * as store from "@/db/tickets";
 import { fakeBedrock, toolAnswer, turnAnswer } from "../unit/fake-bedrock";
 import { newUnit, reportFor, SAFE } from "./homes";
@@ -103,13 +106,39 @@ describe("tickets that already exist in the home", () => {
 
     const found = await relatedTickets(unitId, "plumbing");
     expect(found.map((t) => t.id)).toEqual([longOpen.ticketId, recent.ticketId]);
-    expect(Object.keys(found[0]).sort()).toEqual(["closedAt", "id", "openedAt", "status"]);
+    expect(Object.keys(found[0]).sort()).toEqual(["closedAt", "id", "openedAt", "rooms", "status"]);
+  });
+
+  test("a ticket lists the rooms of all its reports", async () => {
+    const unitId = await newUnit();
+    const { ticketId } = await submitReport(reportFor(unitId, { room: "kitchen" }));
+    for (const room of ["basement", "kitchen", null] as const) {
+      await submitReport(reportFor(unitId, { room, sameAs: ticketId }));
+    }
+    const [ticket] = await relatedTickets(unitId, "plumbing");
+    expect([...ticket.rooms].sort()).toEqual(["basement", "kitchen"]);
+    expect((await store.getTicket(ticketId)).reports.map((r) => r.room)).toContain("basement");
+  });
+
+  test("a report without a room keeps the hash it had before rooms existed", async () => {
+    const { reportId } = await submitReport(reportFor(await newUnit(), { room: null }));
+    const [row] = await db().select().from(reports).where(eq(reports.id, reportId));
+    // Otherwise a retry that is on its way during a deployment would be refused.
+    const before = JSON.stringify(["plumbing", "The kitchen tap drips", false, false, false, false, false, null]);
+    expect(row.fingerprint).toBe(createHash("sha256").update(before).digest("hex"));
+  });
+
+  test("a retry with another room is another report", async () => {
+    const input = reportFor(await newUnit(), { room: "kitchen" });
+    await submitReport(input);
+    expect((await submitReport(input)).created).toBe(false);
+    await expect(submitReport({ ...input, room: "bathroom" })).rejects.toThrow(RequestIdReusedError);
   });
 
   test("a failed search is kept from the model and the log, and the draft still arrives", async () => {
     vi.spyOn(store, "relatedTickets").mockRejectedValue(new Error("select ... 555-0100"));
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    const draft = { kind: "draft", message: "OK?", category: "plumbing", location: null, problem: "Tap", relatedTicket: null };
+    const draft = { kind: "draft", message: "OK?", category: "plumbing", room: null, problem: "Tap", relatedTicket: null };
     const { chat, sent } = fakeBedrock((call) =>
       call === 1 ? toolAnswer("findTickets", { category: "plumbing" }) : turnAnswer(draft),
     );

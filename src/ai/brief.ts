@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { redactPrivate } from "@/domain/redact";
+import type { Room } from "@/domain/rooms";
 import type { BriefAudience, Category, Severity, Trigger } from "@/domain/types";
 import { ask } from "./ask";
 import { AiCallError, toAiCallError } from "./errors";
@@ -13,7 +14,7 @@ type Ticket = {
   category: Category;
   severity: Severity;
   triggers: Trigger[];
-  reports: { description: string; reportedAt: Date }[];
+  reports: { room: Room | null; description: string; reportedAt: Date }[];
 };
 
 export type StoredBrief = {
@@ -42,7 +43,11 @@ export function factsFor(audience: BriefAudience, ticket: Ticket) {
     category,
     severity,
     triggers,
-    reports: reports.map((r) => ({ reportedAt: r.reportedAt.toISOString(), text: clean(r.description) })),
+    reports: reports.map((r) => ({
+      reportedAt: r.reportedAt.toISOString(),
+      room: r.room,
+      text: clean(r.description),
+    })),
   };
 }
 

@@ -8,6 +8,7 @@ import {
   RequestIdReusedError,
   TicketClosedError,
 } from "@/domain/errors";
+import type { Room } from "@/domain/rooms";
 import { triage, type SafetyAnswers, type Triage } from "@/domain/triage";
 import { isMoreSevere, TRIGGERS, type Category, type Jurisdiction } from "@/domain/types";
 import { db, type Tx } from "./client";
@@ -19,6 +20,7 @@ export type ReportInput = {
   unitId: string;
   clientRequestId: string;
   category: Category;
+  room?: Room | null;
   description: string;
   safety: SafetyAnswers;
   // The tenant's answer after a possible duplicate: an open ticket id, or "none".
@@ -64,6 +66,7 @@ export async function submitReport(input: ReportInput, now = new Date()) {
         clientRequestId: input.clientRequestId,
         fingerprint,
         description: input.description,
+        room: input.room,
         safety: input.safety,
         reportedAt: now,
       })
@@ -72,8 +75,10 @@ export async function submitReport(input: ReportInput, now = new Date()) {
   });
 }
 
-function fingerprintOf({ category, description, safety, sameAs }: ReportInput) {
+function fingerprintOf({ category, room, description, safety, sameAs }: ReportInput) {
   const parts = [category, description, ...TRIGGERS.map((t) => safety[t]), sameAs ?? null];
+  // Added only when present, so the hash of a report without a room stays the same.
+  if (room) parts.push(room);
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 }
 
@@ -183,13 +188,16 @@ async function saveDeadlines(tx: Tx, ticketId: string, deadlines: Deadline[]) {
 const RECENT_DAYS = 90;
 
 // Tickets that a new problem in this home may belong to: open ones first, then recent repairs.
-// Only status and dates, because a roommate or an earlier tenant may have written the report.
+// Only status, dates and rooms, because a roommate or an earlier tenant may have written the report.
 export async function relatedTickets(unitId: string, category: Category, now = new Date()) {
   const since = new Date(now.getTime() - RECENT_DAYS * 24 * 60 * 60 * 1000);
   const { id, status, openedAt, closedAt } = tickets;
+  const name = sql`${reports.room}::text`;
+  const rooms = sql<Room[]>`coalesce(array_agg(distinct ${name}) filter (where ${reports.room} is not null), '{}')`;
   const rows = await db()
-    .select({ id, status, openedAt, closedAt })
+    .select({ id, status, rooms, openedAt, closedAt })
     .from(tickets)
+    .leftJoin(reports, eq(reports.ticketId, id))
     .where(
       and(
         eq(tickets.unitId, unitId),
@@ -197,6 +205,7 @@ export async function relatedTickets(unitId: string, category: Category, now = n
         or(eq(status, "open"), and(eq(status, "resolved"), gte(closedAt, since))),
       ),
     )
+    .groupBy(id)
     .orderBy(asc(status), desc(openedAt), asc(id))
     .limit(5);
   return rows.map((row) => ({ ...row, status: row.status as "open" | "resolved" }));
@@ -208,7 +217,7 @@ export async function getTicket(ticketId: string) {
     with: {
       deadlines: { columns: { ticketId: false }, orderBy: [asc(ticketDeadlines.dueAt)] },
       reports: {
-        columns: { id: true, description: true, reportedAt: true },
+        columns: { id: true, room: true, description: true, reportedAt: true },
         orderBy: [asc(reports.reportedAt), asc(reports.id)],
       },
       events: {

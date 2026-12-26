@@ -14,6 +14,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { BriefOutput } from "@/ai/output";
+import { ROOMS } from "@/domain/rooms";
 import type { SafetyAnswers } from "@/domain/triage";
 import * as t from "@/domain/types";
 
@@ -23,6 +24,7 @@ export const severity = pgEnum("severity", t.SEVERITIES);
 export const trigger = pgEnum("emergency_trigger", t.TRIGGERS);
 export const deadlineKind = pgEnum("deadline_kind", t.DEADLINE_KINDS);
 export const deadlineBasis = pgEnum("deadline_basis", t.DEADLINE_BASES);
+export const room = pgEnum("room", ROOMS);
 export const briefAudience = pgEnum("brief_audience", t.BRIEF_AUDIENCES);
 export const ticketStatus = pgEnum("ticket_status", ["open", "resolved", "cancelled"]);
 export const eventType = pgEnum("ticket_event_type", [
@@ -92,6 +94,7 @@ export const reports = pgTable(
     // Hash of the request, to tell a retry from a reused id.
     fingerprint: text("fingerprint").notNull(),
     description: text("description").notNull(),
+    room: room("room"),
     safety: jsonb("safety").$type<SafetyAnswers>().notNull(),
     reportedAt: instant("reported_at").notNull(),
   },

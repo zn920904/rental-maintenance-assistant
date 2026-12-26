@@ -13,6 +13,7 @@ const ticket = (...texts: string[]) => ({
   triggers: [],
   reports: texts.map((description, i) => ({
     description,
+    room: "kitchen" as const,
     reportedAt: new Date(Date.UTC(2026, 0, 1, i)),
   })),
 });

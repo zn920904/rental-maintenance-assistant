@@ -1,0 +1,2 @@
+CREATE TYPE "public"."room" AS ENUM('kitchen', 'bathroom', 'bedroom', 'living_room', 'laundry', 'hallway', 'basement', 'garage', 'outside');--> statement-breakpoint
+ALTER TABLE "reports" ADD COLUMN "room" "room";

@@ -13,6 +13,8 @@ const EnvSchema = z
     // jsonTool: reliable, but the answer arrives in one piece. outputFormat: arrives word by word,
     // but not every model follows the schema as well.
     AI_OUTPUT_MODE: z.enum(["jsonTool", "outputFormat"]).default("jsonTool"),
+    // How long Bedrock keeps the fixed start of an intake request. Ignored below the model's minimum size.
+    AI_PROMPT_CACHE: z.enum(["off", "5m", "1h"]).default("5m"),
     // Shows manager and vendor briefs without a sign-in.
     STAFF_PREVIEW: z.stringbool().default(false),
   })

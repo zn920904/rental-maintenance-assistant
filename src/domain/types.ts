@@ -14,6 +14,17 @@ export const CATEGORIES = [
 ] as const;
 export type Category = (typeof CATEGORIES)[number];
 
+// What each trade covers. The assistant reads this, and a new trade without an entry does not compile.
+export const CATEGORY_GUIDE: Record<Category, string> = {
+  gas: "gas pipes, gas meters, gas connections",
+  plumbing: "taps, sinks, toilets, showers, drains, leaks, hot water",
+  heating: "radiators, boilers, furnaces, thermostats, air conditioning",
+  lock: "door and window locks, keys",
+  electrical: "outlets, switches, lights, breakers",
+  appliance: "refrigerators, ovens, stoves, dishwashers, washers, dryers",
+  other: "walls, floors, windows, pests and everything else",
+};
+
 // Ordered from least to most severe.
 export const SEVERITIES = ["routine", "urgent", "emergency"] as const;
 export type Severity = (typeof SEVERITIES)[number];

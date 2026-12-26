@@ -7,7 +7,7 @@ import { awsError, exception, fakeBedrock, streamAnswer, turnFrames } from "./fa
 
 const SAFE = { gas_smell: false, flooding: false, no_heat: false, door_not_locking: false, fire_or_electrical: false };
 const MESSAGE = "Is this right? 水龙头在滴水 café";
-const DRAFT = { kind: "draft", message: MESSAGE, category: "plumbing", location: null, problem: "The tap drips", relatedTicket: null };
+const DRAFT = { kind: "draft", message: MESSAGE, category: "plumbing", room: null, problem: "The tap drips", relatedTicket: null };
 const QUESTION = { kind: "question", message: "Which room?", quickReplies: [] };
 const settings = config.env();
 
@@ -49,7 +49,7 @@ describe("the message appears while it is written", () => {
   test("outputFormat: the text grows and ends as the checked message", async () => {
     const { turn, texts, usage } = await run(() => streamAnswer(turnFrames(DRAFT, "outputFormat")));
     expect(turn).toMatchObject({ kind: "draft", message: MESSAGE });
-    expect(usage).toEqual({ inputTokens: 700, outputTokens: 60 });
+    expect(usage).toMatchObject({ inputTokens: 700, outputTokens: 60 });
     expect(texts.length).toBeGreaterThan(3);
     texts.forEach((text, i) => {
       expect(MESSAGE.startsWith(text)).toBe(true);

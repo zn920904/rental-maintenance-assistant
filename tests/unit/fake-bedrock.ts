@@ -4,7 +4,7 @@ import { fromUtf8, toUtf8 } from "@smithy/util-utf8";
 import type { ChatModel } from "@/ai/model";
 
 type Sent = {
-  system: { text: string }[];
+  system: { text: string; cachePoint?: { type: string; ttl?: string } }[];
   messages: { role: string; content: { text: string; toolResult?: { content: { text: string }[] } }[] }[];
   toolConfig: {
     tools: { toolSpec: { name: string; inputSchema: { json: Record<string, unknown> } } }[];
@@ -44,21 +44,23 @@ function abortable<T>(value: T | Promise<T>, signal?: AbortSignal | null) {
   });
 }
 
-const converse = (content: unknown[], stopReason: string) =>
+type BedrockUsage = { inputTokens: number; cacheReadInputTokens?: number; cacheWriteInputTokens?: number };
+
+const converse = (content: unknown[], stopReason: string, usage: Partial<BedrockUsage> = {}) =>
   Response.json({
     output: { message: { role: "assistant", content } },
     stopReason,
-    usage: { inputTokens: 700, outputTokens: 60, totalTokens: 760 },
+    usage: { inputTokens: 700, outputTokens: 60, totalTokens: 760, ...usage },
     metrics: { latencyMs: 5 },
   });
 
-const jsonAnswer = (input: unknown) =>
-  converse([{ toolUse: { toolUseId: "t1", name: "json", input } }], "tool_use");
-export const turnAnswer = (turn: unknown) => jsonAnswer({ turn });
-export const briefAnswer = jsonAnswer;
+const jsonAnswer = (input: unknown, usage?: Partial<BedrockUsage>) =>
+  converse([{ toolUse: { toolUseId: "t1", name: "json", input } }], "tool_use", usage);
+export const turnAnswer = (turn: unknown, usage?: Partial<BedrockUsage>) => jsonAnswer({ turn }, usage);
+export const briefAnswer = (brief: unknown) => jsonAnswer(brief);
 
-export const toolAnswer = (name: string, input: unknown) =>
-  converse([{ toolUse: { toolUseId: "t1", name, input } }], "tool_use");
+export const toolAnswer = (name: string, input: unknown, usage?: Partial<BedrockUsage>) =>
+  converse([{ toolUse: { toolUseId: "t1", name, input } }], "tool_use", usage);
 
 export const textAnswer = (text: string) => converse([{ text }], "end_turn");
 

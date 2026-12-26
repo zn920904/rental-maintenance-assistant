@@ -1,11 +1,13 @@
 import { tool } from "ai";
 import * as z from "zod";
+import type { Room } from "@/domain/rooms";
 import { CATEGORIES, type Category } from "@/domain/types";
 
 // An open ticket, or one that was resolved a short time ago. It never holds what somebody wrote.
 export type RelatedTicket = {
   id: string;
   status: "open" | "resolved";
+  rooms: Room[];
   openedAt: Date;
   closedAt: Date | null;
 };
@@ -44,6 +46,7 @@ export function intakeTools(findTickets: FindTickets, now: Date) {
             return {
               ref,
               status: ticket.status,
+              rooms: ticket.rooms,
               openedDaysAgo: daysSince(ticket.openedAt),
               resolvedDaysAgo: ticket.closedAt && daysSince(ticket.closedAt),
             };

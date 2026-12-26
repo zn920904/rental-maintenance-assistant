@@ -7,15 +7,15 @@ import { fakeBedrock, streamAnswer, textThenToolFrames, toolAnswer, turnAnswer, 
 const SAFE = { gas_smell: false, flooding: false, no_heat: false, door_not_locking: false, fire_or_electrical: false };
 const NOW = new Date("2026-01-15T18:00:00Z");
 const daysAgo = (days: number) => new Date(NOW.getTime() - days * 24 * 60 * 60 * 1000);
-const OPEN: RelatedTicket = { id: "id-open", status: "open", openedAt: daysAgo(3), closedAt: null };
-const REPAIRED: RelatedTicket = { id: "id-done", status: "resolved", openedAt: daysAgo(30), closedAt: daysAgo(20) };
+const OPEN: RelatedTicket = { id: "id-open", status: "open", rooms: ["kitchen"], openedAt: daysAgo(3), closedAt: null };
+const REPAIRED: RelatedTicket = { id: "id-done", status: "resolved", rooms: [], openedAt: daysAgo(30), closedAt: daysAgo(20) };
 const settings = config.env();
 
 const draft = (relatedTicket: string | null, message = "Is this the same problem?") => ({
   kind: "draft",
   message,
   category: "plumbing",
-  location: null,
+  room: null,
   problem: "The tap drips",
   relatedTicket,
 });
@@ -71,8 +71,8 @@ describe("a lookup, then the answer", () => {
     expect(seen).toEqual({
       available: true,
       tickets: [
-        { ref: "T1", status: "open", openedDaysAgo: 3, resolvedDaysAgo: null },
-        { ref: "T2", status: "resolved", openedDaysAgo: 30, resolvedDaysAgo: 20 },
+        { ref: "T1", status: "open", rooms: ["kitchen"], openedDaysAgo: 3, resolvedDaysAgo: null },
+        { ref: "T2", status: "resolved", rooms: [], openedDaysAgo: 30, resolvedDaysAgo: 20 },
       ],
     });
   });

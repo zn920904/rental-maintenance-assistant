@@ -8,7 +8,7 @@ import { awsError, fakeBedrock, textAnswer, turnAnswer } from "./fake-bedrock";
 const SAFE = { gas_smell: false, flooding: false, no_heat: false, door_not_locking: false, fire_or_electrical: false };
 const WINTER = new Date("2026-01-15T18:00:00Z");
 const SUMMER = new Date("2026-07-15T18:00:00Z");
-const DRAFT = { kind: "draft", message: "Is this right?", category: "plumbing", location: "kitchen", problem: "The tap drips", relatedTicket: null };
+const DRAFT = { kind: "draft", message: "Is this right?", category: "plumbing", room: "kitchen", problem: "The tap drips", relatedTicket: null };
 const QUESTION = { kind: "question", message: "Which room?", quickReplies: ["Kitchen", "Bathroom"] };
 
 const tenant = (text: string): IntakeMessage => ({ role: "tenant", text });
@@ -64,14 +64,14 @@ describe("the model proposes, the rules decide", () => {
     const { turn, decidedBy, promptVersion, usage } = await run(messages, chat);
     expect(decidedBy).toBe("model");
     expect(promptVersion).toBe(PROMPTS.tenant_intake.version);
-    expect(usage).toEqual({ inputTokens: 700, outputTokens: 60 });
+    expect(usage).toEqual({ inputTokens: 700, outputTokens: 60, cacheReadTokens: 0, cacheWriteTokens: 0 });
     expect(turn).toEqual({
       kind: "draft",
       message: "Is this right?",
-      location: "kitchen",
+      roomMatch: "exact",
       problem: "The tap drips",
       relatedTicket: null,
-      report: { category: "plumbing", description: "tap drips since Monday\nkitchen", safety: SAFE },
+      report: { category: "plumbing", room: "kitchen", description: "tap drips since Monday\nkitchen", safety: SAFE },
     });
   });
 
@@ -102,7 +102,7 @@ describe("the model proposes, the rules decide", () => {
 });
 
 describe("a tenant can always report, whatever the model does", () => {
-  const FORM = { kind: "form", report: { category: null, description: "call 555-0100", safety: SAFE } };
+  const FORM = { kind: "form", report: { category: null, room: null, description: "call 555-0100", safety: SAFE } };
 
   test.each([
     [403, "AccessDeniedException", "access_denied"],
@@ -121,7 +121,7 @@ describe("a tenant can always report, whatever the model does", () => {
   test.each([
     ["an unknown category", turnAnswer({ ...DRAFT, category: "garden 555-0100" })],
     ["five quick replies", turnAnswer({ ...QUESTION, quickReplies: ["a", "b", "c", "d", "555-0100"] })],
-    ["a missing field", turnAnswer({ ...DRAFT, location: undefined, message: "555-0100" })],
+    ["a missing field", turnAnswer({ ...DRAFT, room: undefined, message: "555-0100" })],
     ["plain text", textAnswer("Sure, I will call 555-0100!")],
   ])("%s is invalid output, and the log does not quote it", async (_name, response) => {
     const { chat } = fakeBedrock(() => response);

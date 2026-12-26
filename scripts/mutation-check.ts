@@ -44,7 +44,7 @@ const MISTAKES: [string, string, string, string][] = [
   ["fail the request when the model fails", "src/ai/intake.ts", "onAiFailure(failure);", "throw failure;"],
   ["hide our own bugs as model failures", "src/ai/intake.ts", "if (!(failure instanceof AiCallError)) throw failure;", 'if (!(failure instanceof AiCallError)) return { turn: form, decidedBy: "fallback", modelId: null, usage: null };'],
   ["let the model decide what an emergency is", "src/ai/intake.ts", 'if (result.severity === "emergency") return byModel', "if (true) return byModel"],
-  ["store the model's summary as the tenant's words", "src/ai/intake.ts", "ticketFor(turn.relatedTicket),\n        report: { category, description,", "ticketFor(turn.relatedTicket),\n        report: { category, description: problem,"],
+  ["store the model's summary as the tenant's words", "src/ai/intake.ts", "ticketFor(turn.relatedTicket),\n        report: { category, room, description,", "ticketFor(turn.relatedTicket),\n        report: { category, room, description: problem,"],
   ["ask questions for ever", "src/ai/intake.ts", "if (mayAsk) return byModel(turn);", "if (true) return byModel(turn);"],
   ["let the output mode change with the model", "src/ai/ask.ts", "structuredOutputMode: AI_OUTPUT_MODE", 'structuredOutputMode: "outputFormat"'],
   ["start the conversation with our greeting", "src/ai/intake.ts", 'recent.slice(recent.findIndex((m) => m.role === "tenant"))', "recent"],
@@ -80,6 +80,15 @@ const MISTAKES: [string, string, string, string][] = [
   ["show tickets of other homes", "src/db/tickets.ts", "eq(tickets.unitId, unitId),\n        eq(tickets.category, category)", "eq(tickets.category, category)"],
   ["show repairs from long ago", "src/db/tickets.ts", 'and(eq(status, "resolved"), gte(closedAt, since))', 'eq(status, "resolved")'],
   ["ignore the tools in the prompt version", "src/ai/prompts/compose.ts", ", ...toolTexts]", "]"],
+  ["send the repair person to a room the tenant never named", "src/domain/rooms.ts", "mentioned.length > 0 && !mentioned.includes(room)", "false"],
+  ["pick one of two rooms", "src/domain/rooms.ts", 'if (found.length > 1) return { room: null, match: "ambiguous" };', ""],
+  ["pick one of two rooms in an emergency", "src/domain/rooms.ts", "found.length === 1 ? found[0] : null", "found[0] ?? null"],
+  ["trust the model's spelling of a room", "src/ai/intake.ts", "groundRoom(turn.room, words)", '({ room: turn.room as Room | null, match: "exact" as const })'],
+  ["leave a room out of the retry check", "src/db/tickets.ts", "if (room) parts.push(room);", ""],
+  ["change the hash of reports without a room", "src/db/tickets.ts", "if (room) parts.push(room);", "parts.push(room ?? null);"],
+  ["write a cache that nobody reads", "src/ai/ask.ts", 'tools && AI_PROMPT_CACHE !== "off"', 'AI_PROMPT_CACHE !== "off"'],
+  ["never use the cache", "src/ai/ask.ts", 'tools && AI_PROMPT_CACHE !== "off"', "false"],
+  ["hide what the cache did", "src/ai/ask.ts", "cache.cacheReadTokens ?? 0", "0"],
 ];
 
 const directory = mkdtempSync(join(tmpdir(), "mutation-"));

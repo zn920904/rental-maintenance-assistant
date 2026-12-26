@@ -1,5 +1,6 @@
 import * as z from "zod";
 import { NotFoundError } from "@/domain/errors";
+import { ROOMS } from "@/domain/rooms";
 import { BRIEF_AUDIENCES, CATEGORIES, MAX_DESCRIPTION } from "@/domain/types";
 import { Problem } from "./problem";
 
@@ -37,6 +38,7 @@ export const ReportBody = z.object({
   // Chosen by the client and sent again unchanged on a retry.
   clientRequestId: z.uuid(),
   category: z.enum(CATEGORIES),
+  room: z.enum(ROOMS).nullish(),
   description: tenantText,
   safety: safetyAnswers,
   sameAs: z.union([z.literal("none"), z.uuid()], 'must be a ticket id or "none"').optional(),

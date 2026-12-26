@@ -1,11 +1,12 @@
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import * as z from "zod";
 import { DANGERS, GROUND_RULES, VOICES } from "@/ai/prompts/modules";
 import { PROMPTS, promptVersion } from "@/ai/prompts/compose";
 import { FIND_TICKETS } from "@/ai/tools";
-import { TRIGGERS, type Trigger } from "@/domain/types";
+import { ROOMS } from "@/domain/rooms";
+import { CATEGORIES, TRIGGERS, type Trigger } from "@/domain/types";
 
 type Name = keyof typeof PROMPTS;
 const NAMES = Object.keys(PROMPTS) as Name[];
@@ -53,6 +54,13 @@ describe("rules that no prompt may break", () => {
     expect(FIND_TICKETS.description).toContain("before you answer with a draft");
   });
 
+  test("the intake lists every trade and room that the API accepts", () => {
+    const { text } = PROMPTS.tenant_intake;
+    for (const category of CATEGORIES) expect(text).toContain(`- ${category}: `);
+    expect(text).toContain(`Rooms: ${ROOMS.join(", ")}.`);
+    expect(PROMPTS.vendor_brief.text).not.toContain("Rooms:");
+  });
+
   test("tenants get no repair instructions, vendors no private details", () => {
     expect(PROMPTS.tenant_intake.text).toContain("Do not give repair instructions");
     expect(PROMPTS.vendor_brief.text).toContain("Leave out names, contact details, access codes");
@@ -79,4 +87,26 @@ test("the version changes with the text, the schema and the tools", () => {
   const withTool = promptVersion("text", schema, [tool]);
   expect(withTool).not.toBe(version);
   expect(promptVersion("text", schema, [{ ...tool, description: "Search" }])).not.toBe(withTool);
+});
+
+// A date, an id or a random order in a prompt would make every cached start useless.
+test("a prompt is the same on every server and on every day", async () => {
+  vi.resetModules();
+  vi.useFakeTimers({ now: new Date("2031-05-05T05:05:05Z") });
+  const later = await import("@/ai/prompts/compose");
+  expect(later.PROMPTS).toEqual(PROMPTS);
+  expect(later.PROMPTS).not.toBe(PROMPTS);
+});
+
+test("a changed list of rooms is a changed prompt", async () => {
+  vi.resetModules();
+  vi.doMock("@/domain/rooms", () => ({ ROOMS: ["kitchen"] }));
+  const other = await import("@/ai/prompts/compose");
+  expect(other.PROMPTS.tenant_intake.version).not.toBe(PROMPTS.tenant_intake.version);
+  expect(other.PROMPTS.vendor_brief.version).toBe(PROMPTS.vendor_brief.version);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.doUnmock("@/domain/rooms");
 });

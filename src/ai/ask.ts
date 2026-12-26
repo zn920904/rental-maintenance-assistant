@@ -5,6 +5,7 @@ import {
   Output,
   parsePartialJson,
   streamText,
+  type LanguageModelUsage,
   type ModelMessage,
   type ToolSet,
 } from "ai";
@@ -17,7 +18,13 @@ import type { Prompt } from "./prompts/compose";
 // second lookup or a corrected mistake. Every step is a paid model call, the answer included.
 const MAX_STEPS = 3;
 
-export type Usage = { inputTokens?: number; outputTokens?: number };
+export type Usage = {
+  // Everything that was sent, including the part that came from the cache
+  inputTokens?: number;
+  outputTokens?: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+};
 
 // Receives the unfinished answer. It has not been checked against the schema.
 export type Preview = {
@@ -44,13 +51,23 @@ export async function ask<T>(
   { model, ensureCredentials }: ChatModel,
   { prompt, messages, schema, maxOutputTokens, tools, signal, preview }: Question<T>,
 ): Promise<Answer<T>> {
-  const { AI_TIMEOUT_MS, AI_OUTPUT_MODE } = env();
+  const { AI_TIMEOUT_MS, AI_OUTPUT_MODE, AI_PROMPT_CACHE } = env();
   await ensureCredentials();
   // One limit for all steps together, because the tenant waits for all of them.
   const deadline = AbortSignal.timeout(AI_TIMEOUT_MS);
   const settings = {
     model,
-    instructions: prompt.text,
+    instructions: {
+      role: "system" as const,
+      content: prompt.text,
+      // Marks the end of the part that is the same in every step: tools and instructions.
+      // Only with tools: the next step reads the cache at once. A single call would pay extra
+      // for writing it and usually never read it.
+      providerOptions:
+        tools && AI_PROMPT_CACHE !== "off"
+          ? { amazonBedrock: { cachePoint: { type: "default" as const, ttl: AI_PROMPT_CACHE } } }
+          : undefined,
+    },
     messages,
     output: Output.object({ schema }),
     tools,
@@ -92,10 +109,16 @@ export async function ask<T>(
 
 function answerOf<T>(
   output: T,
-  { inputTokens, outputTokens }: Usage, // the sum of all steps
+  { inputTokens, outputTokens, inputTokenDetails: cache }: LanguageModelUsage, // the sum of all steps
   steps: { toolResults: { toolName: string }[] }[],
 ): Answer<T> {
   // Results exist only for tools that ran. A rejected call can carry a name the model made up.
   const toolsUsed = steps.flatMap((step) => step.toolResults.map((r) => r.toolName));
-  return { output, usage: { inputTokens, outputTokens }, steps: steps.length, toolsUsed };
+  const usage = {
+    inputTokens,
+    outputTokens,
+    cacheReadTokens: cache.cacheReadTokens ?? 0,
+    cacheWriteTokens: cache.cacheWriteTokens ?? 0,
+  };
+  return { output, usage, steps: steps.length, toolsUsed };
 }

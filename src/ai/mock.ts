@@ -1,5 +1,6 @@
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
+import { roomsIn } from "@/domain/rooms";
 import type { Category } from "@/domain/types";
 import type { BriefOutput, ModelTurn } from "./output";
 
@@ -121,7 +122,7 @@ function scriptedTurn(text: string, [related]: Found[]): ModelTurn {
         : "[mock] This was repaired a short time ago. Did the problem come back?",
     relatedTicket: related?.ref ?? null,
     category,
-    location: /kitchen|bathroom|bedroom/i.exec(text)?.[0].toLowerCase() ?? null,
+    room: roomsIn(text)[0] ?? null,
     problem: text.slice(0, 200),
   };
 }
