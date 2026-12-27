@@ -43,6 +43,13 @@
       "when": 1798246171736,
       "tag": "0005_conversations",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798332311103,
+      "tag": "0006_photo_readings",
+      "breakpoints": true
     }
   ]
 }
