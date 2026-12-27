@@ -2,8 +2,8 @@
 
 | Part | Status |
 |---|---|
-| Emergency rules, deadlines, duplicate handling, ticket history, AI intake with stored conversations, ticket briefs | Implemented |
-| Sign-in and access control, photos, cost responsibility | Planned |
+| Emergency rules, deadlines, duplicate handling, ticket history, AI intake with stored conversations, photo readings, ticket briefs | Implemented |
+| Sign-in and access control, photo storage, cost responsibility | Planned |
 | Vendor scheduling, notifications and escalation, web pages, Salesforce | Planned |
 
 ## Reports and tickets
@@ -87,6 +87,26 @@ The server keeps the conversation. A client sends one new message and cannot wri
 | A report can name its conversation, which is then closed | Later the model's draft can be compared with what the tenant really sent |
 
 Known limits: conversations without a report are kept forever, so they need a clean-up job before real tenants use this. Without a sign-in, whoever knows the id of a conversation can read it.
+
+## Photo readings
+
+`POST /api/conversations/:id/photo-readings` takes one image, lets the model describe it and returns a text that the tenant can send as the next message.
+
+| Decision | Reason |
+|---|---|
+| The type is read from the first bytes and must match the declared type | A file name or a header is only a claim |
+| Limits: 3.75 MB, counted while reading, and 8000 pixels per side, read from the header | These are the limits of Claude on Bedrock. Nothing is decoded or paid for before the check |
+| Only bytes are accepted, never a link | A link would make this server open addresses chosen by a stranger |
+| The model's text is a proposal, and the tenant sends it | The ticket holds what a tenant confirmed, not what a model believed it saw |
+| A serial number counts only if it matches one appliance registered for this home. O and 0, or I, L and 1, may be confused | The result is always an appliance that exists. A wrong serial number would order the wrong part |
+| An unknown serial number is not replaced by a matching model number | It can be a replaced appliance that is missing in the register |
+| The model names a visible danger, and the rules decide | The same as for text. It counts even if the photo is unreadable, because smoke makes it so |
+| The reading is stored under a hash of the image, the photo is not | The same photo is paid for once. A photo can show people and documents |
+| If Bedrock refuses the image, the answer is 422, any other failure is 503 | A damaged photo never works, however often it is sent |
+
+A photo costs up to about 1,570 tokens with the default model, Claude Haiku 4.5, and larger photos are made smaller anyway. A phone should therefore send 1270 x 952 pixels (4:3) or 1456 x 819 (16:9): the model sees the same, and the upload is much smaller.
+
+Known limits: HEIC, the default format of an iPhone, has to be converted in the browser. The proposed text is in English. A burst of parallel requests can pass the limit of ten photos, and there is no limit per person before there is a sign-in. How well the model reads real photos has not been measured yet.
 
 ## Ticket lookup
 

@@ -61,3 +61,18 @@ export const BriefOutput = z.object({
     .describe("Facts to find out before or during the visit; empty if nothing is missing"),
 });
 export type BriefOutput = z.infer<typeof BriefOutput>;
+
+const printed = (what: string) =>
+  z.string().trim().min(1).max(60).nullable().describe(`${what}, character by character as printed, or null`);
+
+// What a photo shows. Like the turns above, it has no field for severity, cause or cost.
+export const PhotoOutput = z.object({
+  readable: z.boolean().describe("false if the photo is too blurry, dark or cropped to describe"),
+  summary: z.string().trim().min(1).max(300).nullable().describe("What looks broken or wrong, or null"),
+  danger: z.enum(TRIGGERS).nullable().describe("The danger that is visible, or null"),
+  brand: printed("The brand on a label"),
+  model: printed("The model number on a label"),
+  serial: printed("The serial number on a label"),
+  errorCode: printed("The error code on a display"),
+});
+export type PhotoOutput = z.infer<typeof PhotoOutput>;

@@ -68,7 +68,7 @@ export async function readBody<S extends z.ZodType>(req: Request, schema: S): Pr
     throw new Problem("unsupported_media_type", "send application/json");
   }
 
-  const bytes = await readLimited(req);
+  const bytes = await readLimited(req, MAX_BODY_BYTES);
   let json: unknown;
   try {
     json = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
@@ -84,9 +84,9 @@ export async function readBody<S extends z.ZodType>(req: Request, schema: S): Pr
 }
 
 // Counts while reading and stops early, so a large upload never fills the memory.
-async function readLimited(req: Request) {
-  const tooLarge = () => new Problem("body_too_large", `the limit is ${MAX_BODY_BYTES} bytes`);
-  if (Number(req.headers.get("content-length")) > MAX_BODY_BYTES) throw tooLarge();
+export async function readLimited(req: Request, limit: number) {
+  const tooLarge = () => new Problem("body_too_large", `the limit is ${limit} bytes`);
+  if (Number(req.headers.get("content-length")) > limit) throw tooLarge();
 
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -95,7 +95,7 @@ async function readLimited(req: Request) {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > MAX_BODY_BYTES) {
+    if (size > limit) {
       await reader.cancel();
       throw tooLarge();
     }

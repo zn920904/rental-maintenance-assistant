@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
 import * as z from "zod";
-import { BriefOutput, ModelOutput } from "../output";
+import { BriefOutput, ModelOutput, PhotoOutput } from "../output";
 import { FIND_TICKETS } from "../tools";
 import { GROUND_RULES, IDENTITY, TASKS, VOICES, type Audience, type Task } from "./modules";
 
-const SCHEMAS = { intake: ModelOutput, brief: BriefOutput } satisfies Record<Task, z.ZodType>;
+const SCHEMAS = { intake: ModelOutput, brief: BriefOutput, photo: PhotoOutput } satisfies Record<Task, z.ZodType>;
 
-const TOOLS: Record<Task, ToolText[]> = { intake: [FIND_TICKETS], brief: [] };
+const TOOLS: Record<Task, ToolText[]> = { intake: [FIND_TICKETS], brief: [], photo: [] };
 
 type ToolText = { description: string; inputSchema: z.ZodType };
 export type Prompt = { text: string; version: string };
@@ -29,4 +29,5 @@ export const PROMPTS = {
   tenant_intake: compose("intake", "tenant"),
   manager_brief: compose("brief", "manager"),
   vendor_brief: compose("brief", "vendor"),
+  photo_reading: compose("photo", "server"),
 } as const;

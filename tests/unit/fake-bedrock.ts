@@ -54,7 +54,7 @@ const converse = (content: unknown[], stopReason: string, usage: Partial<Bedrock
     metrics: { latencyMs: 5 },
   });
 
-const jsonAnswer = (input: unknown, usage?: Partial<BedrockUsage>) =>
+export const jsonAnswer = (input: unknown, usage?: Partial<BedrockUsage>) =>
   converse([{ toolUse: { toolUseId: "t1", name: "json", input } }], "tool_use", usage);
 export const turnAnswer = (turn: unknown, usage?: Partial<BedrockUsage>) => jsonAnswer({ turn }, usage);
 export const briefAnswer = (brief: unknown) => jsonAnswer(brief);

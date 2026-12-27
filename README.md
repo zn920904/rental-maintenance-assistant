@@ -2,7 +2,7 @@
 
 A service that turns a tenant's repair request into one ticket with a severity, a deadline and a history.
 
-**Status: early development.** The reporting API, the AI intake and the ticket briefs work, but the AI parts have so far been tested only with a mock model and a fake Bedrock server. Sign-in, photos, cost responsibility, vendor scheduling and the web pages are not built yet. There is no access control, so do not deploy it publicly.
+**Status: early development.** The reporting API, the AI intake, photo readings and the ticket briefs work, but the AI parts have so far been tested only with a mock model and a fake Bedrock server. Sign-in, photo storage, cost responsibility, vendor scheduling and the web pages are not built yet. There is no access control, so do not deploy it publicly.
 
 ## What works today
 
@@ -14,6 +14,7 @@ A service that turns a tenant's repair request into one ticket with a severity, 
 - **Values are checked, not trusted.** The prompt lists the same trades and rooms that the database accepts. The room the model writes is corrected to that list, or dropped if it contradicts the tenant.
 - **The model looks things up instead of guessing.** It can search open and recent tickets of this home, sees only status and dates, and gets at most three steps.
 - **The server keeps the conversation.** A retry returns the stored answer without paying for a second one, two open tabs cannot mix their answers, and an emergency never waits for either.
+- **A photo is checked before a model sees it, and its reading before a tenant does.** The type comes from the content and the size from the header. A serial number counts only if it matches an appliance registered for this home. The tenant confirms the text before it becomes part of a report.
 - **A tenant who leaves stops the model call.** The intake can stream its answer, and text is shown early only if the checked answer will show it too.
 - **One problem, one ticket.** A retried request is stored once. A second report of the same problem is matched to the open ticket, even when two people send it at the same moment.
 - **Deadlines are data.** Rules for California and Alabama sit next to company policy. The earliest one wins, and the ticket keeps a copy of the rule that was used.
@@ -61,6 +62,13 @@ curl -s "localhost:3001/api/conversations/$CONVERSATION/turns" -H 'content-type:
 }'
 ```
 
+Or send a photo first and use its `draftText` as the next message:
+
+```bash
+curl -s "localhost:3001/api/conversations/$CONVERSATION/photo-readings" \
+  -H 'content-type: image/png' --data-binary @tests/fixtures/photos/label-worn.png
+```
+
 The answers come from a mock model and start with `[mock]`. To use Claude on Amazon Bedrock, sign in with the AWS CLI and start the server with `AI_PROVIDER=bedrock pnpm dev`. Bedrock charges per token.
 
 ## API
@@ -71,6 +79,7 @@ The answers come from a mock model and start with `[mock]`. To use Claude on Ama
 | `GET /api/conversations/:id` | The conversation as the tenant saw it | 200 |
 | `POST /api/conversations/:id/turns` | Stores a message and answers it with a `question`, `draft`, `emergency` or `form` | 200, 409 busy, superseded or closed |
 | `POST /api/conversations/:id/turns/stream` | The same answer as Server-Sent Events: `partial` text, sometimes `reset`, then `final` | 200 |
+| `POST /api/conversations/:id/photo-readings` | Reads a photo (the body is the image) and proposes a text for the next message. The photo is not stored | 200, 415, 422, 503 |
 | `POST /api/reports` | Reports a problem | 201 stored, 200 retry, 409 possible duplicate |
 | `GET /api/tickets/:id` | Ticket with deadlines, reports and history | 200 |
 | `GET /api/tickets/:id/brief?audience=manager` or `vendor` | Facts for this audience and a summary of all reports. Needs `STAFF_PREVIEW=true` until there is a sign-in | 200, 403 |

@@ -1,9 +1,9 @@
+import { createHash } from "node:crypto";
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { roomsIn } from "@/domain/rooms";
 import type { Category } from "@/domain/types";
-import type { BriefOutput, ModelTurn } from "./output";
-
+import type { BriefOutput, ModelTurn, PhotoOutput } from "./output";
 
 export const MOCK_MODEL_ID = "mock";
 
@@ -43,11 +43,12 @@ export function createMockModel() {
 
 function answer(options: CallOptions) {
   const words = userText(options);
-  const lookup = wantsBrief(options) ? undefined : missingLookup(options, words);
+  const photo = photoIn(options);
+  const lookup = photo || wantsBrief(options) ? undefined : missingLookup(options, words);
   const content = lookup ?? {
     type: "text" as const,
     text: JSON.stringify(
-      wantsBrief(options) ? scriptedBrief(words) : { turn: scriptedTurn(words, foundTickets(options)) },
+      photo ? scriptedReading(photo) : wantsBrief(options) ? scriptedBrief(words) : { turn: scriptedTurn(words, foundTickets(options)) },
     ),
   };
   const inputTokens = Math.ceil(JSON.stringify(options.prompt).length / 4);
@@ -139,6 +140,37 @@ function scriptedBrief(facts: string): BriefOutput {
     openQuestions: [],
   };
 }
+
+const photoIn = ({ prompt }: CallOptions) =>
+  prompt
+    .flatMap((m) => (m.role === "user" ? m.content : []))
+    .flatMap((part) =>
+      part.type === "file" && part.data.type === "data" && part.data.data instanceof Uint8Array
+        ? [part.data.data]
+        : [],
+    )
+    .at(0);
+
+const NOTHING: PhotoOutput = {
+  readable: true, summary: null, danger: null, brand: null, model: null, serial: null, errorCode: null,
+};
+
+// The mock cannot see. It knows the drawings in tests/fixtures/photos by the start of their hash.
+const KNOWN_PHOTOS: Record<string, Partial<PhotoOutput>> = {
+  "9e335a37e3a358e7": { summary: "[mock] Water drips from the pipe under a sink." },
+  "839b437213714cec": { summary: "[mock] An outlet has dark marks around it.", danger: "fire_or_electrical" },
+  // A letter O instead of the zero, as a real model may read it from a worn label
+  "a2caff1d1b774ee2": { brand: "Brightwell", model: "BW-D300", serial: "BW24-O1783" },
+  "e23d005ca6ea28f9": { brand: "Brightwell", errorCode: "E4" },
+  "ccf7afa6c8219230": { readable: false },
+};
+
+const scriptedReading = (photo: Uint8Array): PhotoOutput => ({
+  ...NOTHING,
+  ...(KNOWN_PHOTOS[createHash("sha256").update(photo).digest("hex").slice(0, 16)] ?? {
+    summary: "[mock] Something in this photo is broken.",
+  }),
+});
 
 const userText = ({ prompt }: CallOptions) =>
   prompt

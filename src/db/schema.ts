@@ -16,7 +16,7 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import type { IntakeResult } from "@/ai/intake";
-import type { BriefOutput } from "@/ai/output";
+import type { BriefOutput, PhotoOutput } from "@/ai/output";
 import { ROOMS } from "@/domain/rooms";
 import type { SafetyAnswers } from "@/domain/triage";
 import * as t from "@/domain/types";
@@ -59,6 +59,22 @@ export const units = pgTable(
     label: text("label").notNull(),
   },
   (table) => [uniqueIndex("units_property_label_uq").on(table.propertyId, table.label)],
+);
+
+// What the company installed in a unit. Labels read from photos are compared with this.
+export const appliances = pgTable(
+  "appliances",
+  {
+    id: id(),
+    unitId: uuid("unit_id")
+      .notNull()
+      .references(() => units.id),
+    name: text("name").notNull(),
+    brand: text("brand").notNull(),
+    model: text("model").notNull(),
+    serial: text("serial").notNull(),
+  },
+  (table) => [uniqueIndex("appliances_unit_serial_uq").on(table.unitId, table.serial)],
 );
 
 // One problem that needs one repair.
@@ -132,6 +148,24 @@ export const conversationMessages = pgTable(
           and ${table.decidedBy} is not null
         end`,
     ),
+  ],
+);
+
+// What the model saw in a photo, so the same photo is paid for once. The photo is not stored.
+export const photoReadings = pgTable(
+  "photo_readings",
+  {
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    imageHash: text("image_hash").notNull(),
+    promptVersion: text("prompt_version").notNull(),
+    modelId: text("model_id").notNull(),
+    content: jsonb("content").$type<PhotoOutput>().notNull(),
+    createdAt: instant("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.conversationId, table.imageHash, table.promptVersion, table.modelId] }),
   ],
 );
 

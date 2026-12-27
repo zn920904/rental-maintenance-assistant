@@ -10,11 +10,16 @@ const PROBLEMS = {
   conversation_closed: [409, "Conversation is closed"],
   turn_running: [409, "Another message is being answered"],
   turn_superseded: [409, "A newer message was sent"],
+  photo_limit: [409, "Too many photos in this conversation"],
   body_too_large: [413, "Request body is too large"],
   unsupported_media_type: [415, "Unsupported media type"],
+  image_type_mismatch: [415, "Image type does not match its content"],
   validation_failed: [422, "Request is not valid"],
+  image_unreadable: [422, "Image could not be read"],
+  image_too_large: [422, "Image has too many pixels"],
   request_id_reused: [422, "Request id was reused"],
   internal_error: [500, "Something went wrong"],
+  photo_not_read: [503, "Photo could not be read at the moment"],
 } as const satisfies Record<string, readonly [number, string]>;
 
 export type ProblemCode = keyof typeof PROBLEMS;
