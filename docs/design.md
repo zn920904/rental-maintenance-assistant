@@ -2,9 +2,9 @@
 
 | Part | Status |
 |---|---|
-| Emergency rules, deadlines, duplicate handling, ticket history, AI intake with stored conversations, photo readings, ticket briefs | Implemented |
+| Emergency rules, deadlines, duplicate handling, ticket history, AI intake with stored conversations, photo readings, ticket briefs, report page | Implemented |
 | Sign-in and access control, photo storage, cost responsibility | Planned |
-| Vendor scheduling, notifications and escalation, web pages, Salesforce | Planned |
+| Vendor scheduling, notifications and escalation, pages for managers and vendors, Salesforce | Planned |
 
 ## Reports and tickets
 
@@ -107,6 +107,24 @@ Known limits: conversations without a report are kept forever, so they need a cl
 A photo costs up to about 1,570 tokens with the default model, Claude Haiku 4.5, and larger photos are made smaller anyway. A phone should therefore send 1270 x 952 pixels (4:3) or 1456 x 819 (16:9): the model sees the same, and the upload is much smaller.
 
 Known limits: HEIC, the default format of an iPhone, has to be converted in the browser. The proposed text is in English. A burst of parallel requests can pass the limit of ten photos, and there is no limit per person before there is a sign-in. How well the model reads real photos has not been measured yet.
+
+## Report page
+
+`/report/:unitId` leads a tenant through five steps: safety questions, starting, conversation, review and done. The state is one union type, and a pure function turns a state and an event into the next state. Requests run outside of it and answer with an event.
+
+| Decision | Reason |
+|---|---|
+| Each step holds only the data that exists in it | "Sending" and "failed" at the same time cannot be written |
+| All transitions are printed into one committed file | A new or missing arrow is a line in a diff. The first print showed two that should not exist |
+| Every failure has an event | A state without one is a page that hangs |
+| Advice appears right after the safety questions, before a conversation | A tenant who smells gas should not have to describe it first |
+| "Fill in the form instead" is always there and takes over every word written so far | Reporting must not depend on the assistant |
+| The text of a photo goes into the message box | The tenant sees and corrects it before it counts |
+| A message or a report keeps its id until it is confirmed; an edited report gets a new one | Sending again cannot store it twice, and a changed report is not refused as a reused id |
+| The page checks the shape of every answer | It can be older than the server after a deployment |
+| The focus moves to the next action, and one status line is always on the page | The page can be used with a keyboard and a screen reader |
+
+Known limits: a reload of the page starts again, although the server still has the conversation. A report without a sign-in means that whoever knows the link of a home can report for it. The page is in English only, while the assistant answers in the tenant's language.
 
 ## Ticket lookup
 

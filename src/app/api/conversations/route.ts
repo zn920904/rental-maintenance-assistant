@@ -1,11 +1,15 @@
 import { createConversation } from "@/db/conversations";
+import { emergencyOf } from "@/domain/triage";
 import { onlyAllow, route } from "@/http/handler";
 import { ConversationBody, readBody } from "@/http/input";
 
 // Starts the conversation in which a tenant describes one problem.
 export const POST = route(async (req) => {
-  const { id } = await createConversation(await readBody(req, ConversationBody));
-  return Response.json({ id }, { status: 201, headers: { Location: `/api/conversations/${id}` } });
+  const body = await readBody(req, ConversationBody);
+  const { id, home } = await createConversation(body);
+  // The answers alone can mean danger, and advice must not wait for the first message.
+  const emergency = emergencyOf({ description: "", safety: body.safety, ...home, now: new Date() });
+  return Response.json({ id, emergency }, { status: 201, headers: { Location: `/api/conversations/${id}` } });
 });
 
 export const { GET, PUT, PATCH, DELETE, OPTIONS } = onlyAllow("POST");

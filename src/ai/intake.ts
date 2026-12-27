@@ -1,7 +1,7 @@
 import "server-only";
 import type { ToolSet } from "ai";
 import { CancelledError } from "@/domain/errors";
-import { safetyInstructions, triage, type SafetyAnswers } from "@/domain/triage";
+import { emergencyOf, safetyInstructions, triage, type SafetyAnswers } from "@/domain/triage";
 import { groundRoom, roomFromWords, type Room, type RoomMatch } from "@/domain/rooms";
 import { MAX_DESCRIPTION, type Category, type Jurisdiction, type Trigger } from "@/domain/types";
 import { ask, type Preview, type Usage } from "./ask";
@@ -82,8 +82,7 @@ const tenantWords = (messages: IntakeMessage[]) =>
 
 // The rules alone, over everything the tenant wrote.
 export function isEmergency({ messages, safety, home }: IntakeInput, now = new Date()) {
-  const description = tenantWords(messages);
-  return triage({ category: "other", description, safety, ...home, now }).severity === "emergency";
+  return emergencyOf({ description: tenantWords(messages), safety, ...home, now }) !== null;
 }
 
 // An answer as the tenant read it. The model gets this text in later turns.

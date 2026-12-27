@@ -49,7 +49,7 @@ export const ReportBody = z.object({
 export const CloseTicketBody = z.object({ status: z.enum(["resolved", "cancelled"]) });
 
 // A malformed id cannot name anything, so answer 404 without a query.
-export function idFrom(value: string, resource: "ticket" | "conversation") {
+export function idFrom(value: string, resource: "unit" | "ticket" | "conversation") {
   if (!z.uuid().safeParse(value).success) throw new NotFoundError(resource);
   return value.toLowerCase();
 }

@@ -1,7 +1,7 @@
 import "server-only";
 import { findAppliance, type Appliance } from "@/domain/appliances";
 import type { ImageType } from "@/domain/image";
-import { safetyInstructions, triage, type SafetyAnswers } from "@/domain/triage";
+import { emergencyOf, type SafetyAnswers } from "@/domain/triage";
 import type { Jurisdiction } from "@/domain/types";
 import { ask, type Usage } from "./ask";
 import type { ChatModel } from "./model";
@@ -56,15 +56,7 @@ export function checkPhoto(
 
   // A danger counts even in an unreadable photo: smoke makes a photo hard to read.
   const answers = danger ? { ...safety, [danger]: true } : safety;
-  const result = triage({ category: "other", description: summary ?? "", safety: answers, ...home, now });
-  const emergency =
-    result.severity === "emergency"
-      ? {
-          safetyInstructions: safetyInstructions(result.triggers),
-          category: result.category,
-          safety: { ...answers, ...Object.fromEntries(result.triggers.map((t) => [t, true])) },
-        }
-      : null;
+  const emergency = emergencyOf({ description: summary ?? "", safety: answers, ...home, now });
 
   return {
     readable,

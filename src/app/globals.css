@@ -1,5 +1,22 @@
+:root {
+  color-scheme: light;
+  --ink: #1c2430;
+  --quiet: #55606e;
+  --line: #c4ccd6;
+  --paper: #ffffff;
+  --shade: #f1f4f7;
+  --action: #1f5f8b;
+  --danger: #b3261e;
+}
+
+* {
+  box-sizing: border-box;
+}
+
 body {
   margin: 0;
+  color: var(--ink);
+  background: var(--paper);
   font-family: system-ui, sans-serif;
   line-height: 1.5;
 }
@@ -7,5 +24,183 @@ body {
 main {
   max-width: 36rem;
   margin: 0 auto;
-  padding: 2rem 1rem;
+  padding: 1.5rem 1rem 4rem;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.6rem;
+}
+
+h2 {
+  margin: 1.5rem 0 0.75rem;
+  font-size: 1.2rem;
+}
+
+header p {
+  margin: 0;
+  color: var(--quiet);
+}
+
+form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+fieldset {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+fieldset.plain {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Floating keeps a long question inside the border. */
+legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  font-weight: 600;
+}
+
+legend + label {
+  clear: both;
+}
+
+fieldset > label {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 2.75rem;
+  margin-right: 1.5rem;
+}
+
+fieldset.plain > label {
+  min-height: 0;
+}
+
+form > label,
+fieldset.plain > label {
+  font-weight: 600;
+}
+
+input[type="radio"] {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+textarea,
+select,
+input[type="file"] {
+  width: 100%;
+  padding: 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--paper);
+  color: inherit;
+  /* Smaller text makes an iPhone zoom in. */
+  font: inherit;
+}
+
+button {
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--paper);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+button.primary {
+  border-color: var(--action);
+  background: var(--action);
+  color: #fff;
+  font-weight: 600;
+}
+
+button.quiet {
+  border-color: transparent;
+  color: var(--action);
+  text-decoration: underline;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 3px solid #f2a900;
+  outline-offset: 2px;
+}
+
+.notice {
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid var(--danger);
+  background: var(--shade);
+}
+
+.status {
+  min-height: 1.5rem;
+  margin: 0;
+  color: var(--quiet);
+}
+
+.log p,
+p.assistant {
+  width: fit-content;
+  max-width: 85%;
+  margin: 0 0 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.75rem;
+  background: var(--shade);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.log p.tenant {
+  margin-left: auto;
+  background: #dcebf5;
+}
+
+.replies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.emergency {
+  padding: 1rem;
+  border-radius: 0.5rem;
+  background: var(--danger);
+  color: #fff;
+  font-size: 1.1rem;
+}
+
+.emergency h2 {
+  margin: 0;
+}
+
+[role="alert"]:not(.emergency) {
+  margin: 0;
+  color: var(--danger);
+}
+
+dt {
+  color: var(--quiet);
+}
+
+dd {
+  margin: 0 0 0.75rem;
+  font-weight: 600;
 }

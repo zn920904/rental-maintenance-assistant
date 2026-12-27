@@ -123,6 +123,22 @@ const MISTAKES: [string, string, string, string][] = [
   ["ask to retry a photo that can never work", "src/app/api/conversations/[conversationId]/photo-readings/route.ts", 'if (failure.reason === "bad_request")', "if (false)"],
   ["recognize appliances of other homes", "src/db/photos.ts", ".where(eq(appliances.unitId, unitId))", ""],
   ["count only the longest side of an image", "src/ai/image-tokens.ts", " && squares(width) * squares(height) <= MAX_TOKENS", ""],
+  ["send two messages at once", "src/report/machine.ts", "if (!text || pending || problem) return state;", "if (!text) return state;"],
+  ["forget a message that failed", "src/report/machine.ts", "pending: { ...pending, preview: null }, problem: event.problem", "pending: null, problem: event.problem"],
+  ["lose the text of a superseded message", "src/report/machine.ts", "draft: join(pending.text, state.draft)", "draft: state.draft"],
+  ["let a late reload remove a message", "src/report/machine.ts", 'if (problem?.kind !== "superseded") return state;\n      if (event.status', "if (event.status"],
+  ["leave no way out after a failed reload", "src/report/machine.ts", 'return { ...state, problem: { kind: "fatal", message: event.message } };', "return state;"],
+  ["show the reading of a replaced photo", "src/report/machine.ts", 'photo that was replaced\n      if (photo.status !== "reading" || photo.id !== event.id) return state;', "photo that was replaced"],
+  ["send without asking about a similar ticket", "src/report/machine.ts", "(candidates.length === 0 || sameAs !== null) &&", ""],
+  ["store a report twice after a lost answer", "src/report/machine.ts", "state.submit?.clientRequestId ?? event.clientRequestId", "event.clientRequestId"],
+  ["reuse the id for an edited report", "src/report/machine.ts", "{ ...state, report, submit: null, problem: null }", "{ ...state, report, problem: null }"],
+  ["talk on in an emergency", "src/report/machine.ts", "sending || state.safetyInstructions.length > 0", "sending"],
+  ["call a message that is being answered a failure", "src/report/effects.ts", 'if (answer.code !== "turn_running")', "if (true)"],
+  ["trust the shape of the server's answer", "src/report/effects.ts", 'return answer.success ? { type: "TURN_OK", ...answer.data } : NO_ANSWER;', 'return { type: "TURN_OK", ...(data as never) };'],
+  ["show an answer for a conversation the tenant left", "src/report/use-report.ts", "if (event && !abandoned.signal.aborted)", "if (event)"],
+  ["leave the focus on a button that is gone", "src/report/report-page.tsx", '?.focus()', ""],
+  ["show times in the time zone of the phone", "src/report/report-page.tsx", 'timeStyle: "short", timeZone }', 'timeStyle: "short" }'],
+  ["keep safety advice until the first message", "src/app/api/conversations/route.ts", "{ id, emergency }", "{ id, emergency: null }"],
 ];
 
 const directory = mkdtempSync(join(tmpdir(), "mutation-"));

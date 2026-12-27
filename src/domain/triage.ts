@@ -84,6 +84,16 @@ export function triage(input: TriageInput): Triage {
   return { category, severity: URGENT_CATEGORIES.includes(category) ? "urgent" : "routine", triggers };
 }
 
+export type Emergency = { category: Category; safetyInstructions: string[]; safety: SafetyAnswers };
+
+// What a tenant must see at once, and the answers that keep the report an emergency.
+export function emergencyOf(input: Omit<TriageInput, "category">): Emergency | null {
+  const { category, severity, triggers } = triage({ ...input, category: "other" });
+  if (severity !== "emergency") return null;
+  const safety = { ...input.safety, ...Object.fromEntries(triggers.map((t) => [t, true])) };
+  return { category, safetyInstructions: safetyInstructions(triggers), safety };
+}
+
 function inHeatingSeason({ jurisdiction, timeZone, now }: TriageInput) {
   // The month where the home is, not where the server is.
   const month = new Intl.DateTimeFormat("en-US", { timeZone, month: "numeric" }).format(now);

@@ -14,6 +14,15 @@ export default defineConfig({
       {
         extends: true,
         test: {
+          name: "ui",
+          environment: "jsdom",
+          include: ["tests/ui/**/*.test.tsx"],
+          setupFiles: ["./tests/ui/setup.ts"],
+        },
+      },
+      {
+        extends: true,
+        test: {
           name: "db",
           include: ["tests/db/**/*.test.ts"],
           globalSetup: ["./tests/db/prepare-database.ts"],
@@ -22,7 +31,7 @@ export default defineConfig({
     ],
     coverage: {
       provider: "v8",
-      include: ["src/{ai,config,db,domain,http}/**"],
+      include: ["src/{ai,config,db,domain,http,report}/**"],
       reporter: ["text", "html"],
     },
   },

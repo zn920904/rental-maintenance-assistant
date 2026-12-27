@@ -2,7 +2,7 @@
 
 A service that turns a tenant's repair request into one ticket with a severity, a deadline and a history.
 
-**Status: early development.** The reporting API, the AI intake, photo readings and the ticket briefs work, but the AI parts have so far been tested only with a mock model and a fake Bedrock server. Sign-in, photo storage, cost responsibility, vendor scheduling and the web pages are not built yet. There is no access control, so do not deploy it publicly.
+**Status: early development.** The reporting API, the AI intake, photo readings, the ticket briefs and the report page for tenants work, but the AI parts have so far been tested only with a mock model and a fake Bedrock server. Sign-in, photo storage, cost responsibility, vendor scheduling and the pages for managers and vendors are not built yet. There is no access control, so do not deploy it publicly.
 
 ## What works today
 
@@ -15,6 +15,7 @@ A service that turns a tenant's repair request into one ticket with a severity, 
 - **The model looks things up instead of guessing.** It can search open and recent tickets of this home, sees only status and dates, and gets at most three steps.
 - **The server keeps the conversation.** A retry returns the stored answer without paying for a second one, two open tabs cannot mix their answers, and an emergency never waits for either.
 - **A photo is checked before a model sees it, and its reading before a tenant does.** The type comes from the content and the size from the header. A serial number counts only if it matches an appliance registered for this home. The tenant confirms the text before it becomes part of a report.
+- **The report page has no dead ends.** It is a state machine, and every transition is listed in a [reviewed table](tests/unit/report-transitions.md). A tenant can switch to the plain form at any time, and sending again never creates a second report.
 - **A tenant who leaves stops the model call.** The intake can stream its answer, and text is shown early only if the checked answer will show it too.
 - **One problem, one ticket.** A retried request is stored once. A second report of the same problem is matched to the open ticket, even when two people send it at the same moment.
 - **Deadlines are data.** Rules for California and Alabama sit next to company policy. The earliest one wins, and the ticket keeps a copy of the rule that was used.
@@ -36,7 +37,9 @@ pnpm db:seed                 # adds one demo home in California and one in Alaba
 pnpm dev                     # http://localhost:3001
 ```
 
-Report a problem in the demo home in Alabama:
+Open the report page of the demo home in Alabama: <http://localhost:3001/report/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb>
+
+Or use the API directly:
 
 ```bash
 curl -s localhost:3001/api/reports -H 'content-type: application/json' -d '{
@@ -75,7 +78,8 @@ The answers come from a mock model and start with `[mock]`. To use Claude on Ama
 
 | Method and path | Does | Answers |
 |---|---|---|
-| `POST /api/conversations` | Starts a conversation about one problem | 201 |
+| `GET /report/:unitId` | The report page for tenants (HTML) | 200, 404 |
+| `POST /api/conversations` | Starts a conversation about one problem. Returns safety advice if an answer means danger | 201 |
 | `GET /api/conversations/:id` | The conversation as the tenant saw it | 200 |
 | `POST /api/conversations/:id/turns` | Stores a message and answers it with a `question`, `draft`, `emergency` or `form` | 200, 409 busy, superseded or closed |
 | `POST /api/conversations/:id/turns/stream` | The same answer as Server-Sent Events: `partial` text, sometimes `reset`, then `final` | 200 |
@@ -93,11 +97,11 @@ After a 409 `possible_duplicate`, send the report again with `"sameAs"` set to a
 
 ```bash
 pnpm test            # all tests; uses a separate rental_test database
-pnpm test:unit       # rules and HTTP code, no database
+pnpm test:unit       # rules, HTTP code and the report page, no database
 pnpm test:mutation   # puts known mistakes into the code and expects a test to fail
 ```
 
-After an intended prompt change, read the failing diff first. Then accept it with `pnpm vitest run --project unit -u` and commit the prompt file.
+After an intended prompt change, read the failing diff first. Then accept it with `pnpm vitest run --project unit -u` and commit the prompt file. The table of transitions works the same way.
 
 ## Repository checks
 

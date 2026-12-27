@@ -46,7 +46,8 @@ describe("the server remembers", () => {
   test("a new conversation needs a known unit and all safety answers", async () => {
     const res = await createWith({ unitId: await newUnit(), safety: SAFE });
     expect(res.status).toBe(201);
-    const { id } = await res.json();
+    const { id, emergency } = await res.json();
+    expect(emergency).toBeNull();
     expect(res.headers.get("location")).toBe(`/api/conversations/${id}`);
     expect(await (await show(id)).json()).toEqual({ id, status: "open", messages: [] });
     expect((await createWith({ unitId: randomUUID(), safety: SAFE })).status).toBe(404);
@@ -73,6 +74,15 @@ describe("the server remembers", () => {
       { id: messageId, role: "assistant", text: ANSWER, turn, replyTo },
     ]);
     expect(Object.keys(messages[1]).sort()).toEqual(["createdAt", "id", "replyTo", "role", "text", "turn"]);
+  });
+
+  test("a dangerous answer brings the advice at once, without a message", async () => {
+    const res = await createWith({ unitId: await newUnit(), safety: { ...SAFE, gas_smell: true } });
+    expect((await res.json()).emergency).toEqual({
+      category: "gas",
+      safetyInstructions: [expect.stringContaining("Leave the home now")],
+      safety: { ...SAFE, gas_smell: true },
+    });
   });
 
   test("the safety answers from the start count in every turn", async () => {
