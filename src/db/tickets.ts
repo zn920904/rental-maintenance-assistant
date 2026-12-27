@@ -12,13 +12,14 @@ import type { Room } from "@/domain/rooms";
 import { triage, type SafetyAnswers, type Triage } from "@/domain/triage";
 import { isMoreSevere, TRIGGERS, type Category, type Jurisdiction } from "@/domain/types";
 import { db, type Tx } from "./client";
-import { properties, reports, ticketDeadlines, ticketEvents, tickets, units } from "./schema";
+import { conversations, properties, reports, ticketDeadlines, ticketEvents, tickets, units } from "./schema";
 
 type Ticket = typeof tickets.$inferSelect;
 
 export type ReportInput = {
   unitId: string;
   clientRequestId: string;
+  conversationId?: string;
   category: Category;
   room?: Room | null;
   description: string;
@@ -52,6 +53,7 @@ export async function submitReport(input: ReportInput, now = new Date()) {
       return { reportId: earlier.id, ticketId: earlier.ticketId, created: false };
     }
 
+    if (input.conversationId) await markReported(tx, input.conversationId, unit.id);
     const result = triage({ ...input, ...unit, now });
     const existing = await findTicketFor(tx, input, result);
     const ticketId = existing
@@ -64,6 +66,7 @@ export async function submitReport(input: ReportInput, now = new Date()) {
         ticketId,
         unitId: unit.id,
         clientRequestId: input.clientRequestId,
+        conversationId: input.conversationId,
         fingerprint,
         description: input.description,
         room: input.room,
@@ -75,10 +78,20 @@ export async function submitReport(input: ReportInput, now = new Date()) {
   });
 }
 
-function fingerprintOf({ category, room, description, safety, sameAs }: ReportInput) {
+async function markReported(tx: Tx, conversationId: string, unitId: string) {
+  const marked = await tx
+    .update(conversations)
+    .set({ status: "reported" })
+    .where(and(eq(conversations.id, conversationId), eq(conversations.unitId, unitId)))
+    .returning({ id: conversations.id });
+  if (marked.length === 0) throw new NotFoundError("conversation");
+}
+
+function fingerprintOf({ category, room, conversationId, description, safety, sameAs }: ReportInput) {
   const parts = [category, description, ...TRIGGERS.map((t) => safety[t]), sameAs ?? null];
-  // Added only when present, so the hash of a report without a room stays the same.
+  // Added only when present, so the hash of a report without them stays the same.
   if (room) parts.push(room);
+  if (conversationId) parts.push(conversationId);
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 }
 

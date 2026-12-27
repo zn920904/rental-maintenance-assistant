@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { AiCallError } from "@/ai/errors";
-import { runIntake, type IntakeMessage } from "@/ai/intake";
+import { runIntake, spokenText, type IntakeMessage } from "@/ai/intake";
 import type { ChatModel } from "@/ai/model";
 import { PROMPTS } from "@/ai/prompts/compose";
 import { awsError, fakeBedrock, textAnswer, turnAnswer } from "./fake-bedrock";
@@ -12,7 +12,7 @@ const DRAFT = { kind: "draft", message: "Is this right?", category: "plumbing", 
 const QUESTION = { kind: "question", message: "Which room?", quickReplies: ["Kitchen", "Bathroom"] };
 
 const tenant = (text: string): IntakeMessage => ({ role: "tenant", text });
-const assistant = (text: string): IntakeMessage => ({ role: "assistant", text });
+const assistant = (text: string, kind: IntakeMessage["kind"] = "question"): IntakeMessage => ({ role: "assistant", text, kind });
 
 async function run(messages: IntakeMessage[], chat: ChatModel, { safety = SAFE, now = WINTER } = {}) {
   const failures: AiCallError[] = [];
@@ -98,6 +98,21 @@ describe("the model proposes, the rules decide", () => {
     const start = tenant("it is broken");
     expect((await run([start, ...round, ...round], chat)).turn.kind).toBe("question");
     expect((await run([start, ...round, ...round, ...round], chat)).turn.kind).toBe("form");
+  });
+
+  test("a draft that the tenant corrects does not count as a question", async () => {
+    const { chat } = fakeBedrock(() => turnAnswer(QUESTION));
+    const corrected = [assistant("Is this right?", "draft"), tenant("no")];
+    const messages = [tenant("tap"), ...corrected, ...corrected, ...corrected];
+    expect((await run(messages, chat)).turn.kind).toBe("question");
+  });
+
+  test("an endless conversation ends with the form and no paid call", async () => {
+    const { chat, sent } = fakeBedrock(() => turnAnswer(DRAFT));
+    const messages = (count: number) => Array.from({ length: count }, () => tenant("hello"));
+    expect((await run(messages(30), chat)).turn.kind).toBe("draft");
+    expect(await run(messages(31), chat)).toMatchObject({ turn: { kind: "form" }, decidedBy: "fallback" });
+    expect(sent).toHaveLength(1);
   });
 });
 
@@ -199,9 +214,21 @@ describe("the request that Bedrock receives", () => {
 
   test("sends only the end of a long conversation", async () => {
     const { chat, sent } = fakeBedrock(() => turnAnswer(DRAFT));
-    const long = Array.from({ length: 50 }, (_, i) => [tenant(`t${i}`), assistant(`a${i}`)]).flat();
+    const long = Array.from({ length: 20 }, (_, i) => [tenant(`t${i}`), assistant(`a${i}`, "draft")]).flat();
     await run([...long, tenant("tap drips")], chat);
     expect(sent[0].messages.length).toBeLessThanOrEqual(30);
     expect(sent[0].messages.at(-1)?.content[0].text).toBe("tap drips");
   });
+});
+
+test("an answer is kept as the text that the tenant read", () => {
+  const report = { category: "plumbing" as const, room: "kitchen" as const, description: "words", safety: SAFE };
+  expect(spokenText({ kind: "question", message: "Which room?", quickReplies: ["Kitchen", "Bathroom"] })).toBe(
+    "Which room?\n- Kitchen\n- Bathroom",
+  );
+  const draft = { kind: "draft" as const, message: "Right?", problem: "The tap drips", roomMatch: "exact" as const, relatedTicket: null };
+  expect(spokenText({ ...draft, report })).toBe("Right?\nThe tap drips (plumbing, kitchen)");
+  expect(spokenText({ ...draft, report: { ...report, room: null } })).toBe("Right?\nThe tap drips (plumbing)");
+  expect(spokenText({ kind: "emergency", safetyInstructions: ["Leave.", "Call."], report })).toBe("Leave.\nCall.");
+  expect(spokenText({ kind: "form", report })).not.toBe("");
 });

@@ -1,5 +1,6 @@
 import { relations, sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   check,
   index,
@@ -12,7 +13,9 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+import type { IntakeResult } from "@/ai/intake";
 import type { BriefOutput } from "@/ai/output";
 import { ROOMS } from "@/domain/rooms";
 import type { SafetyAnswers } from "@/domain/triage";
@@ -27,6 +30,8 @@ export const deadlineBasis = pgEnum("deadline_basis", t.DEADLINE_BASES);
 export const room = pgEnum("room", ROOMS);
 export const briefAudience = pgEnum("brief_audience", t.BRIEF_AUDIENCES);
 export const ticketStatus = pgEnum("ticket_status", ["open", "resolved", "cancelled"]);
+export const conversationStatus = pgEnum("conversation_status", ["open", "reported"]);
+export const messageRole = pgEnum("message_role", ["tenant", "assistant"]);
 export const eventType = pgEnum("ticket_event_type", [
   "opened",
   "reported_again",
@@ -79,6 +84,57 @@ export const tickets = pgTable(
   ],
 );
 
+// A tenant describes one problem to the assistant.
+export const conversations = pgTable("conversations", {
+  id: id(),
+  unitId: uuid("unit_id")
+    .notNull()
+    .references(() => units.id),
+  safety: jsonb("safety").$type<SafetyAnswers>().notNull(),
+  status: conversationStatus("status").notNull().default("open"),
+  // Which request may answer now, and until when
+  leaseId: uuid("lease_id"),
+  leaseUntil: instant("lease_until"),
+  createdAt: instant("created_at").notNull().defaultNow(),
+});
+
+// What the tenant wrote and what the tenant saw, not what the model exchanged with its tools.
+export const conversationMessages = pgTable(
+  "conversation_messages",
+  {
+    id: id(),
+    seq: bigint("seq", { mode: "number" }).notNull().generatedAlwaysAsIdentity(),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    role: messageRole("role").notNull(),
+    text: text("text").notNull(),
+    // Tenant messages only
+    clientMessageId: uuid("client_message_id"),
+    // Answers only
+    replyTo: uuid("reply_to").references((): AnyPgColumn => conversationMessages.id, { onDelete: "cascade" }),
+    turn: jsonb("turn").$type<IntakeResult["turn"]>(),
+    decidedBy: text("decided_by").$type<IntakeResult["decidedBy"]>(),
+    modelId: text("model_id"),
+    promptVersion: text("prompt_version"),
+    createdAt: instant("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("conversation_messages_order_idx").on(table.conversationId, table.seq),
+    uniqueIndex("conversation_messages_client_uq").on(table.conversationId, table.clientMessageId),
+    // One answer per message, so a retry cannot store a second one.
+    uniqueIndex("conversation_messages_reply_uq").on(table.replyTo),
+    check(
+      "conversation_messages_shape",
+      sql`case when ${table.role} = 'tenant'
+        then ${table.clientMessageId} is not null and ${table.replyTo} is null and ${table.turn} is null
+        else ${table.clientMessageId} is null and ${table.replyTo} is not null and ${table.turn} is not null
+          and ${table.decidedBy} is not null
+        end`,
+    ),
+  ],
+);
+
 // One message from a tenant. Several reports can describe the same ticket.
 export const reports = pgTable(
   "reports",
@@ -90,6 +146,7 @@ export const reports = pgTable(
     unitId: uuid("unit_id")
       .notNull()
       .references(() => units.id),
+    conversationId: uuid("conversation_id").references(() => conversations.id, { onDelete: "set null" }),
     clientRequestId: uuid("client_request_id").notNull(),
     // Hash of the request, to tell a retry from a reused id.
     fingerprint: text("fingerprint").notNull(),
@@ -101,6 +158,7 @@ export const reports = pgTable(
   (table) => [
     uniqueIndex("reports_unit_client_request_uq").on(table.unitId, table.clientRequestId),
     index("reports_ticket_idx").on(table.ticketId, table.reportedAt),
+    index("reports_conversation_idx").on(table.conversationId),
   ],
 );
 

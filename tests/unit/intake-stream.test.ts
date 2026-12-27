@@ -83,7 +83,7 @@ describe("text that the finished turn will not show is held back", () => {
   });
 
   test("a fourth question", async () => {
-    const round: IntakeMessage[] = [{ role: "assistant", text: "Where?" }, { role: "tenant", text: "not sure" }];
+    const round: IntakeMessage[] = [{ role: "assistant", text: "Where?", kind: "question" }, { role: "tenant", text: "not sure" }];
     const start: IntakeMessage[] = [{ role: "tenant", text: "it is broken" }, ...round, ...round];
     const answer = () => streamAnswer(turnFrames(QUESTION, "outputFormat"));
     expect((await run(answer, { messages: start })).texts.at(-1)).toBe("Which room?");

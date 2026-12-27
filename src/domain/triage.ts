@@ -1,10 +1,12 @@
-import type { Category, Jurisdiction, Severity, Trigger } from "./types";
+import { TRIGGERS, type Category, type Jurisdiction, type Severity, type Trigger } from "./types";
 
 // Emergency triage. It never calls a model, so it also works when no model is available.
 
 // Yes/no questions that every tenant answers. They are the primary signal:
 // keywords miss paraphrases, other languages and photo-only reports.
 export type SafetyAnswers = Record<Trigger, boolean>;
+// For judging a text on its own
+export const NO_DANGER = Object.fromEntries(TRIGGERS.map((t) => [t, false])) as SafetyAnswers;
 
 type EmergencyRule = { category: Category; keywords: RegExp; instructions: string };
 

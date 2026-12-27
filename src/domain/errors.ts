@@ -1,14 +1,14 @@
 // Failures in the language of the business. HTTP status codes are chosen in src/http.
 
 export class NotFoundError extends Error {
-  constructor(readonly resource: "unit" | "ticket") {
+  constructor(readonly resource: "unit" | "ticket" | "conversation") {
     super(`${resource} not found`);
   }
 }
 
 export class RequestIdReusedError extends Error {
   constructor() {
-    super("clientRequestId was already used for a different report");
+    super("this id was already used for different content");
   }
 }
 
@@ -31,5 +31,24 @@ export class PossibleDuplicateError extends Error {
 export class CancelledError extends Error {
   constructor() {
     super("cancelled by the client");
+  }
+}
+
+export class ConversationClosedError extends Error {
+  constructor() {
+    super("the report was sent; start a new conversation for another problem");
+  }
+}
+
+export class TurnRunningError extends Error {
+  constructor() {
+    super("wait for the current answer, then send the same message again");
+  }
+}
+
+// The answer came too late: a newer message, or an emergency, went first.
+export class TurnSupersededError extends Error {
+  constructor() {
+    super("a newer message was sent; load the conversation again");
   }
 }

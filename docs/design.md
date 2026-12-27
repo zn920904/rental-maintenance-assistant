@@ -2,7 +2,7 @@
 
 | Part | Status |
 |---|---|
-| Emergency rules, deadlines, duplicate handling, ticket history, AI intake, ticket briefs | Implemented |
+| Emergency rules, deadlines, duplicate handling, ticket history, AI intake with stored conversations, ticket briefs | Implemented |
 | Sign-in and access control, photos, cost responsibility | Planned |
 | Vendor scheduling, notifications and escalation, web pages, Salesforce | Planned |
 
@@ -51,7 +51,7 @@ A **report** is one message from a tenant. A **ticket** is one problem that need
 
 ## AI intake
 
-`POST /api/intake` returns the next step of a conversation. It stores nothing; `POST /api/reports` stays the only way to create a ticket, and it runs the rules again.
+`POST /api/conversations/:id/turns` stores a message and returns the next step. `POST /api/reports` stays the only way to create a ticket, and it runs the rules again.
 
 | Decision | Reason |
 |---|---|
@@ -66,7 +66,27 @@ A **report** is one message from a tenant. A **ticket** is one problem that need
 
 The model's answer is checked against the schema after the call, because the schema sent to the model is guidance and not a guarantee. The log holds the reason of a failure and never the model's raw answer, which often repeats what the tenant wrote.
 
-Known limits: the conversation comes from the client, so earlier assistant messages can be forged. How often the model picks the right category has not been measured yet.
+Known limit: how often the model picks the right category has not been measured yet.
+
+## Conversations
+
+The server keeps the conversation. A client sends one new message and cannot write the assistant's part.
+
+| Decision | Reason |
+|---|---|
+| Every message has an id chosen by the client, and an answer points to its message with a unique `reply_to` | A retry returns the stored answer. No second model call, no second bill, no second draft |
+| One request at a time may answer. It holds a lease with an owner and an end | Two tabs would otherwise mix their answers. An open transaction would hold a database connection for seconds |
+| The lease is taken before the message is stored | A request that is turned away leaves nothing behind |
+| The lease and newer messages are checked again when the answer is stored | A slow request can lose its lease while the model is still writing |
+| An emergency takes the lease away from a running request | The rules answer at once. A gas leak must not get "busy, try again" |
+| A closed conversation still answers a new danger | Whoever smells gas writes in the window that is open |
+| A form shown because the model failed is stored as an answer | The tenant already saw it, so a retry must not replace it. If the tenant leaves, nothing was shown, and the message can still be answered |
+| Messages are ordered by a number from the database | Two transactions can finish in another order than their timestamps |
+| The model gets the text that the tenant saw, not stored JSON or tool calls | A change of the answer format cannot break old conversations, and a tool call without its result would be rejected |
+| After 30 messages the tenant gets the form | Every message is a paid call |
+| A report can name its conversation, which is then closed | Later the model's draft can be compared with what the tenant really sent |
+
+Known limits: conversations without a report are kept forever, so they need a clean-up job before real tenants use this. Without a sign-in, whoever knows the id of a conversation can read it.
 
 ## Ticket lookup
 
@@ -106,7 +126,7 @@ The fixed start of an intake is about 1,150 tokens. Models cache only above a mi
 
 ## Streaming the intake
 
-`POST /api/intake/stream` sends the same answer as events: `partial` (text only), `reset` (forget the text so far), `final` (checked), `error` (only for a bug on our side). Both routes run the same decision code.
+`POST /api/conversations/:id/turns/stream` sends the same answer as events: `partial` (text only), `reset` (forget the text so far), `final` (checked and stored), `error` (only for a bug on our side). Both routes run the same decision code.
 
 | Decision | Reason |
 |---|---|

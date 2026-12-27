@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, describe, expect, test, vi } from "vitest";
-import { POST } from "@/app/api/intake/route";
 import { POST as report } from "@/app/api/reports/route";
 import { AiCallError } from "@/ai/errors";
 import * as model from "@/ai/model";
@@ -10,21 +9,22 @@ import { reports } from "@/db/schema";
 import { RequestIdReusedError } from "@/domain/errors";
 import * as store from "@/db/tickets";
 import { fakeBedrock, toolAnswer, turnAnswer } from "../unit/fake-bedrock";
-import { newUnit, reportFor, SAFE } from "./homes";
+import { startConversation, takeTurn } from "./conversations";
+import { newUnit, reportFor } from "./homes";
 
 afterAll(() => db().$client.end());
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const post = (body: unknown, headers = {}) =>
-  new Request("http://test.local/api/intake", {
+const post = (body: unknown) =>
+  new Request("http://test.local/api/reports", {
     method: "POST",
-    headers: { "content-type": "application/json", ...headers },
+    headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-const say = async (text: string, change = {}) =>
-  POST(post({ unitId: await newUnit(), safety: SAFE, messages: [{ role: "tenant", text }], ...change }), {});
+const say = async (text: string, { unitId }: { unitId?: string } = {}) =>
+  takeTurn(await startConversation(unitId), text);
 
 test.each([
   ["It is broken", "question", "model"],
@@ -53,20 +53,12 @@ test.each(["The kitchen tap drips", "Something is melting behind the wall"])(
 test("without the model the answer is the form, and the log has the request id but no tenant text", async () => {
   vi.spyOn(model, "getChatModel").mockRejectedValue(new AiCallError("throttled", { name: "APICallError" }));
   const log = vi.spyOn(console, "warn").mockImplementation(() => {});
-  const unitId = await newUnit();
-  const body = { unitId, safety: SAFE, messages: [{ role: "tenant", text: "call 555-0100" }] };
-  const res = await POST(post(body, { "x-request-id": "demo-1" }), {});
+  const res = await say("call 555-0100");
   expect(res.status).toBe(200);
   expect(await res.json()).toMatchObject({ turn: { kind: "form" }, decidedBy: "fallback" });
   expect(log.mock.calls).toEqual([
     ["[demo-1] intake continues without the model:", { reason: "throttled", name: "APICallError" }],
   ]);
-});
-
-test("404 for an unknown unit, 422 when there is nothing to answer", async () => {
-  expect((await say("tap", { unitId: randomUUID() })).status).toBe(404);
-  expect((await say("tap", { messages: [] })).status).toBe(422);
-  expect((await say("tap", { messages: [{ role: "assistant", text: "Hi" }] })).status).toBe(422);
 });
 
 describe("tickets that already exist in the home", () => {

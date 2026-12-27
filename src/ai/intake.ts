@@ -11,7 +11,12 @@ import { ModelOutput } from "./output";
 import { PROMPTS } from "./prompts/compose";
 import { intakeTools, type FindTickets, type RelatedTicket } from "./tools";
 
-export type IntakeMessage = { role: "tenant" | "assistant"; text: string };
+export type IntakeMessage = {
+  role: "tenant" | "assistant";
+  text: string;
+  // What an earlier answer was
+  kind?: IntakeTurn["kind"];
+};
 
 export type IntakeInput = {
   messages: IntakeMessage[];
@@ -58,6 +63,8 @@ const WITHOUT_MODEL = { modelId: null, promptVersion: null, usage: null, steps: 
 
 const HISTORY_LIMIT = 30;
 const MAX_QUESTIONS = 3;
+// Every message is a paid call, so an endless conversation ends with the form.
+const MAX_TENANT_MESSAGES = 30;
 
 type Options = {
   findTickets: FindTickets;
@@ -70,6 +77,31 @@ type Options = {
   now?: Date;
 };
 
+const tenantWords = (messages: IntakeMessage[]) =>
+  messages.filter((m) => m.role === "tenant").map((m) => m.text).join("\n");
+
+// The rules alone, over everything the tenant wrote.
+export function isEmergency({ messages, safety, home }: IntakeInput, now = new Date()) {
+  const description = tenantWords(messages);
+  return triage({ category: "other", description, safety, ...home, now }).severity === "emergency";
+}
+
+// An answer as the tenant read it. The model gets this text in later turns.
+export function spokenText(turn: IntakeTurn): string {
+  switch (turn.kind) {
+    case "question":
+      return [turn.message, ...turn.quickReplies.map((reply) => `- ${reply}`)].join("\n");
+    case "draft": {
+      const { category, room } = turn.report;
+      return `${turn.message}\n${turn.problem} (${[category, room].filter(Boolean).join(", ")})`;
+    }
+    case "emergency":
+      return turn.safetyInstructions.join("\n");
+    case "form":
+      return "Please fill in the form.";
+  }
+}
+
 // Decides the next step of a repair request. It stores nothing.
 export async function runIntake(
   input: IntakeInput,
@@ -78,7 +110,7 @@ export async function runIntake(
 ): Promise<IntakeResult> {
   const { messages, safety, home } = input;
   // The tenant's own words become the record, not the model's summary of them.
-  const words = messages.filter((m) => m.role === "tenant").map((m) => m.text).join("\n");
+  const words = tenantWords(messages);
   const description = words.slice(0, MAX_DESCRIPTION).toWellFormed().trimEnd();
   const roomInWords = roomFromWords(words);
   const triageWith = (answers: SafetyAnswers) =>
@@ -91,7 +123,10 @@ export async function runIntake(
   }
 
   const form: IntakeTurn = { kind: "form", report: { category: null, room: roomInWords, description, safety } };
-  const mayAsk = messages.filter((m) => m.role === "assistant").length < MAX_QUESTIONS;
+  if (messages.filter((m) => m.role === "tenant").length > MAX_TENANT_MESSAGES) {
+    return { turn: form, decidedBy: "fallback", ...WITHOUT_MODEL };
+  }
+  const mayAsk = messages.filter((m) => m.kind === "question").length < MAX_QUESTIONS;
   const preview = onText && previewOf(mayAsk ? ["question", "draft"] : ["draft"], onText, onReset);
   const { tools, ticketFor } = intakeTools(findTickets, now);
   let answer: Awaited<ReturnType<typeof askModel>>;

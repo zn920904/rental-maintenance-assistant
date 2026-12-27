@@ -36,6 +36,13 @@
       "when": 1798238693062,
       "tag": "0004_report_room",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798246171736,
+      "tag": "0005_conversations",
+      "breakpoints": true
     }
   ]
 }

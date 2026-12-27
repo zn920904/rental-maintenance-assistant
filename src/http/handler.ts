@@ -3,10 +3,13 @@ import { randomUUID } from "node:crypto";
 import { DrizzleQueryError } from "drizzle-orm";
 import {
   CancelledError,
+  ConversationClosedError,
   NotFoundError,
   PossibleDuplicateError,
   RequestIdReusedError,
   TicketClosedError,
+  TurnRunningError,
+  TurnSupersededError,
 } from "@/domain/errors";
 import { Problem } from "./problem";
 
@@ -46,6 +49,9 @@ function toProblem(err: unknown) {
   if (err instanceof Problem) return err;
   if (err instanceof NotFoundError) return new Problem("not_found", err.message);
   if (err instanceof TicketClosedError) return new Problem("ticket_closed", err.message);
+  if (err instanceof ConversationClosedError) return new Problem("conversation_closed", err.message);
+  if (err instanceof TurnRunningError) return new Problem("turn_running", err.message);
+  if (err instanceof TurnSupersededError) return new Problem("turn_superseded", err.message);
   if (err instanceof RequestIdReusedError) return new Problem("request_id_reused", err.message);
   if (err instanceof PossibleDuplicateError) {
     return new Problem(

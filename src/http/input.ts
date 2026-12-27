@@ -22,21 +22,23 @@ const safetyAnswers = z.object({
   fire_or_electrical: z.boolean(),
 });
 
-export const IntakeBody = z.object({
-  unitId: z.uuid(),
-  safety: safetyAnswers,
-  // Generous: refusing a long conversation could hide an emergency in its last message.
-  messages: z
-    .array(z.object({ role: z.enum(["tenant", "assistant"]), text: tenantText }))
-    .min(1)
-    .max(200)
-    .refine((list) => list.at(-1)?.role === "tenant", "the last message must be from the tenant"),
+// Postgres returns ids in lower case, but uuidgen on a Mac writes them in upper case.
+const sameCaseId = z.uuid().toLowerCase();
+
+export const ConversationBody = z.object({ unitId: z.uuid(), safety: safetyAnswers });
+
+export const TurnBody = z.object({
+  // Chosen by the client for every new message and sent again unchanged on a retry.
+  clientMessageId: sameCaseId,
+  text: tenantText,
 });
 
 export const ReportBody = z.object({
   unitId: z.uuid(),
   // Chosen by the client and sent again unchanged on a retry.
   clientRequestId: z.uuid(),
+  // The conversation that prepared this report, if there was one
+  conversationId: sameCaseId.optional(),
   category: z.enum(CATEGORIES),
   room: z.enum(ROOMS).nullish(),
   description: tenantText,
@@ -46,9 +48,9 @@ export const ReportBody = z.object({
 
 export const CloseTicketBody = z.object({ status: z.enum(["resolved", "cancelled"]) });
 
-// A malformed id cannot name a ticket, so answer 404 without a query.
-export function ticketIdFrom(value: string) {
-  if (!z.uuid().safeParse(value).success) throw new NotFoundError("ticket");
+// A malformed id cannot name anything, so answer 404 without a query.
+export function idFrom(value: string, resource: "ticket" | "conversation") {
+  if (!z.uuid().safeParse(value).success) throw new NotFoundError(resource);
   return value.toLowerCase();
 }
 
