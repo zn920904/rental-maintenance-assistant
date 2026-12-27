@@ -2,7 +2,7 @@
 
 A service that turns a tenant's repair request into one ticket with a severity, a deadline and a history.
 
-**Status: early development.** The reporting API, the AI intake, photo readings, the ticket briefs and the report page for tenants work, but the AI parts have so far been tested only with a mock model and a fake Bedrock server. Sign-in, cost responsibility, vendor scheduling and the pages for managers and vendors are not built yet. There is no access control, so do not deploy it publicly.
+**Status: early development.** The reporting API, the AI intake, photo readings, the ticket briefs and the report page for tenants work, but the AI parts have so far been tested only with a mock model and a fake Bedrock server. Tenants can book a visit, but the vendors and their calendar are demo data. Sign-in, cost responsibility, notifications and the pages for managers and vendors are not built yet. There is no access control, so do not deploy it publicly.
 
 ## What works today
 
@@ -16,7 +16,9 @@ A service that turns a tenant's repair request into one ticket with a severity, 
 - **The server keeps the conversation.** A retry returns the stored answer without paying for a second one, two open tabs cannot mix their answers, and an emergency never waits for either.
 - **A photo loses its secrets before it is sent.** The browser turns it upright, makes it as small as the model sees it and drops the place, the time and the device. The server checks the stored file against a list of the few parts a picture needs, and deletes what fails.
 - **A label is not trusted.** A serial number counts only if it matches an appliance registered for this home, and the tenant confirms the text before it becomes part of a report.
-- **The report page has no dead ends.** It is a state machine, and every transition is listed in a [reviewed table](tests/unit/report-transitions.md). A tenant can switch to the plain form at any time, and sending again never creates a second report.
+- **The report page has no dead ends.** It is a state machine, and every transition is listed in a [reviewed table](tests/unit/report-transitions.md), also those of the [visit](tests/unit/visit-transitions.md). A tenant can switch to the plain form at any time, and sending again never creates a second report.
+- **Nobody is promised the same hour twice.** A tenant holds a time for five minutes and then confirms it. One row per vendor and time decides who gets it, and confirming twice gives the same visit.
+- **8:00 means 8:00 at the home.** Times follow the clock of the home through daylight saving and holidays. A phone in another time zone shows its own time as an addition.
 - **A tenant who leaves stops the model call.** The intake can stream its answer, and text is shown early only if the checked answer will show it too.
 - **One problem, one ticket.** A retried request is stored once. A second report of the same problem is matched to the open ticket, even when two people send it at the same moment.
 - **Deadlines are data.** Rules for California and Alabama sit next to company policy. The earliest one wins, and the ticket keeps a copy of the rule that was used.
@@ -34,7 +36,7 @@ pnpm install                 # installs packages and turns on the git hooks
 cp .env.example .env.local   # local settings, never committed
 pnpm db:up                   # starts Postgres on port 5434
 pnpm db:migrate              # creates the tables
-pnpm db:seed                 # adds one demo home in California and one in Alabama
+pnpm db:seed                 # adds one demo home in California and one in Alabama, and three vendors
 pnpm dev                     # http://localhost:3001
 ```
 
@@ -84,6 +86,10 @@ The answers come from a mock model and start with `[mock]`. To use Claude on Ama
 | `GET /api/tickets/:id/photos` | The photos of a ticket, with links for five minutes (staff preview only) | 200, 403 |
 | `POST /api/reports` | Reports a problem | 201 stored, 200 retry, 409 possible duplicate |
 | `GET /api/tickets/:id` | Ticket with deadlines, reports and history | 200 |
+| `GET /api/tickets/:id/visit` | The booked visit, or the times to choose from | 200 |
+| `PUT /api/tickets/:id/visit/hold` | Holds one time for five minutes. Another one replaces it | 200, 409 taken, not on offer, already booked or closed |
+| `POST /api/tickets/:id/visit` | Books the time that is held | 201 booked, 200 retry, 409 hold ended, already booked or closed |
+| `GET /api/tickets/:id/visit/calendar` | The visit as a calendar file | 200, 404 |
 | `GET /api/tickets/:id/brief?audience=manager` or `vendor` | Facts for this audience and a summary of all reports. Needs `STAFF_PREVIEW=true` until there is a sign-in | 200, 403 |
 | `PATCH /api/tickets/:id` | Closes a ticket as `resolved` or `cancelled` | 200, 409 already closed |
 | `GET /api/health` | Is the process alive? | 200 |
@@ -100,7 +106,7 @@ pnpm photos:clean    # deletes photos older than a day that no report used
 pnpm test:mutation   # puts known mistakes into the code and expects a test to fail
 ```
 
-After an intended prompt change, read the failing diff first. Then accept it with `pnpm vitest run --project unit -u` and commit the prompt file. The table of transitions works the same way.
+After an intended prompt change, read the failing diff first. Then accept it with `pnpm vitest run --project unit -u` and commit the prompt file. The tables of transitions work the same way.
 
 ## Repository checks
 

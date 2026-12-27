@@ -227,3 +227,31 @@ dd {
   margin: 0 0 0.75rem;
   font-weight: 600;
 }
+
+.visit {
+  margin-bottom: 1.5rem;
+}
+
+.times input {
+  flex: none;
+}
+
+.times > label {
+  display: flex;
+  margin-right: 0;
+}
+
+.times small,
+.when small {
+  display: block;
+  color: var(--quiet);
+}
+
+.times label:has(input:disabled) {
+  color: var(--quiet);
+}
+
+[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
+}

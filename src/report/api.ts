@@ -1,4 +1,5 @@
 import * as z from "zod";
+export type { OpenTicket } from "@/browser/request";
 import { ROOMS } from "@/domain/rooms";
 import { CATEGORIES, SEVERITIES } from "@/domain/types";
 
@@ -71,11 +72,3 @@ export const Reported = z.object({
   }),
 });
 export type Reported = z.infer<typeof Reported>;
-
-const openTicket = z.object({ id: z.string(), openedAt: z.string() });
-export type OpenTicket = z.infer<typeof openTicket>;
-
-export const ProblemBody = z.object({
-  type: z.string().transform((type) => type.split(":").at(-1) ?? ""),
-  openTickets: z.array(openTicket).optional(),
-});

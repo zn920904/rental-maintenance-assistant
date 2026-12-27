@@ -31,7 +31,7 @@ export default defineConfig({
     ],
     coverage: {
       provider: "v8",
-      include: ["src/{ai,config,db,domain,http,report}/**"],
+      include: ["src/{ai,browser,config,db,domain,http,report,visit}/**"],
       reporter: ["text", "html"],
     },
   },

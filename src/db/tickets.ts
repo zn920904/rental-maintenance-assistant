@@ -13,6 +13,7 @@ import { triage, type SafetyAnswers, type Triage } from "@/domain/triage";
 import { isMoreSevere, TRIGGERS, type Category, type Jurisdiction } from "@/domain/types";
 import { db, type Tx } from "./client";
 import { conversations, photos, properties, reports, ticketDeadlines, ticketEvents, tickets, units } from "./schema";
+import { cancelVisits } from "./visits";
 
 type Ticket = typeof tickets.$inferSelect;
 
@@ -275,6 +276,7 @@ export async function closeTicket(
       await tx
         .insert(ticketEvents)
         .values({ ticketId, type: "closed", detail: status, occurredAt: now });
+      await cancelVisits(tx, ticketId, now);
       return;
     }
     const [current] = await tx

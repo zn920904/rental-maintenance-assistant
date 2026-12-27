@@ -17,15 +17,26 @@ const HOMES = [
   },
 ] as const;
 
+// Two plumbers in Alabama, so the same time can be booked twice there.
+const VENDORS = [
+  { id: "c1111111-1111-4111-8111-111111111111", name: "Golden Gate Repairs", jurisdiction: "US-CA", trades: ["gas", "plumbing", "heating", "lock", "electrical", "appliance", "other"] },
+  { id: "c2222222-2222-4222-8222-222222222222", name: "Magic City Plumbing", jurisdiction: "US-AL", trades: ["gas", "plumbing"] },
+  { id: "c3333333-3333-4333-8333-333333333333", name: "Vulcan Home Services", jurisdiction: "US-AL", trades: ["plumbing", "heating", "lock", "electrical", "appliance"] },
+] as const;
+
 async function main() {
   const { db } = await import("@/db/client");
-  const { appliances, properties, units } = await import("@/db/schema");
+  const { appliances, properties, units, vendors } = await import("@/db/schema");
   for (const { property, unit, appliance } of HOMES) {
     await db().insert(properties).values(property).onConflictDoNothing();
     await db().insert(units).values({ ...unit, propertyId: property.id }).onConflictDoNothing();
     await db().insert(appliances).values({ ...appliance, unitId: unit.id }).onConflictDoNothing();
     console.log(`${property.jurisdiction}  unit ${unit.id}  ${property.name} ${unit.label}`);
   }
+  for (const { trades, ...vendor } of VENDORS) {
+    await db().insert(vendors).values({ ...vendor, trades: [...trades] }).onConflictDoNothing();
+  }
+  console.log(`${VENDORS.length} vendors`);
   await db().$client.end(); // otherwise the script waits for the idle timeout
 }
 

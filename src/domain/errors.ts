@@ -1,7 +1,7 @@
 // Failures in the language of the business. HTTP status codes are chosen in src/http.
 
 export class NotFoundError extends Error {
-  constructor(readonly resource: "unit" | "ticket" | "conversation" | "photo") {
+  constructor(readonly resource: "unit" | "ticket" | "conversation" | "photo" | "visit") {
     super(`${resource} not found`);
   }
 }
@@ -56,5 +56,29 @@ export class TurnSupersededError extends Error {
 export class StorageUnavailableError extends Error {
   constructor(reason: string) {
     super(`photo storage: ${reason}`);
+  }
+}
+
+export class WindowTakenError extends Error {
+  constructor() {
+    super("nobody is free at that time any more; choose another one");
+  }
+}
+
+export class WindowNotOfferedError extends Error {
+  constructor() {
+    super("that time is not on offer; load the times again");
+  }
+}
+
+export class HoldExpiredError extends Error {
+  constructor() {
+    super("the time is not held any more; choose it again");
+  }
+}
+
+export class AlreadyBookedError extends Error {
+  constructor() {
+    super("this ticket already has a visit");
   }
 }

@@ -3,6 +3,7 @@
 import { useEffect, useRef, type Dispatch } from "react";
 import { ROOMS } from "@/domain/rooms";
 import { CATEGORIES, TRIGGERS, type Category, type Trigger } from "@/domain/types";
+import { VisitPicker } from "@/visit/visit-picker";
 import type { Message, Reported } from "./api";
 import { allAnswered, canSubmit, type Attached, type Chat, type ReportEvent, type ReportState, type Review } from "./machine";
 import { useReport } from "./use-report";
@@ -343,6 +344,8 @@ function Done({ result, dispatch, timeZone }: { result: Reported; timeZone: stri
           </>
         )}
       </dl>
+      {/* An emergency does not wait for a time that suits. */}
+      {ticket.severity !== "emergency" && <VisitPicker ticketId={ticket.id} timeZone={timeZone} />}
       <button type="button" onClick={() => dispatch({ type: "RESET" })}>
         Report another problem
       </button>

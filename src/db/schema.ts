@@ -33,12 +33,15 @@ export const briefAudience = pgEnum("brief_audience", t.BRIEF_AUDIENCES);
 export const ticketStatus = pgEnum("ticket_status", ["open", "resolved", "cancelled"]);
 export const conversationStatus = pgEnum("conversation_status", ["open", "reported"]);
 export const photoStatus = pgEnum("photo_status", ["pending", "stored"]);
+export const visitStatus = pgEnum("visit_status", ["held", "booked"]);
 export const messageRole = pgEnum("message_role", ["tenant", "assistant"]);
 export const eventType = pgEnum("ticket_event_type", [
   "opened",
   "reported_again",
   "severity_raised",
   "closed",
+  "visit_booked",
+  "visit_cancelled",
 ]);
 
 const id = () => uuid("id").primaryKey().defaultRandom();
@@ -223,6 +226,40 @@ export const reports = pgTable(
     uniqueIndex("reports_unit_client_request_uq").on(table.unitId, table.clientRequestId),
     index("reports_ticket_idx").on(table.ticketId, table.reportedAt),
     index("reports_conversation_idx").on(table.conversationId),
+  ],
+);
+
+// A company that does repairs. It works in one state, because licences end at the border.
+export const vendors = pgTable("vendors", {
+  id: id(),
+  name: text("name").notNull(),
+  jurisdiction: jurisdiction("jurisdiction").notNull(),
+  trades: category("trades").array().notNull(),
+});
+
+// A window of a vendor's time, first held for a few minutes and then booked. A free one has no row.
+export const visits = pgTable(
+  "visits",
+  {
+    id: id(),
+    vendorId: uuid("vendor_id")
+      .notNull()
+      .references(() => vendors.id),
+    ticketId: uuid("ticket_id")
+      .notNull()
+      .references(() => tickets.id),
+    startsAt: instant("starts_at").notNull(),
+    endsAt: instant("ends_at").notNull(),
+    status: visitStatus("status").notNull().default("held"),
+    expiresAt: instant("expires_at"),
+    createdAt: instant("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    // A vendor cannot be promised to two homes at the same time.
+    uniqueIndex("visits_vendor_window_uq").on(table.vendorId, table.startsAt),
+    uniqueIndex("visits_one_booked_per_ticket_uq").on(table.ticketId).where(sql`${table.status} = 'booked'`),
+    index("visits_ticket_idx").on(table.ticketId),
+    check("visits_only_holds_expire", sql`(${table.status} = 'held') = (${table.expiresAt} is not null)`),
   ],
 );
 

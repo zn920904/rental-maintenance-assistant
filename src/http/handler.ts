@@ -2,8 +2,10 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { DrizzleQueryError } from "drizzle-orm";
 import {
+  AlreadyBookedError,
   CancelledError,
   ConversationClosedError,
+  HoldExpiredError,
   NotFoundError,
   PossibleDuplicateError,
   RequestIdReusedError,
@@ -11,6 +13,8 @@ import {
   TicketClosedError,
   TurnRunningError,
   TurnSupersededError,
+  WindowNotOfferedError,
+  WindowTakenError,
 } from "@/domain/errors";
 import { Problem } from "./problem";
 
@@ -57,6 +61,10 @@ function toProblem(err: unknown) {
   if (err instanceof ConversationClosedError) return new Problem("conversation_closed", err.message);
   if (err instanceof TurnRunningError) return new Problem("turn_running", err.message);
   if (err instanceof TurnSupersededError) return new Problem("turn_superseded", err.message);
+  if (err instanceof WindowTakenError) return new Problem("window_taken", err.message);
+  if (err instanceof WindowNotOfferedError) return new Problem("window_not_offered", err.message);
+  if (err instanceof HoldExpiredError) return new Problem("hold_expired", err.message);
+  if (err instanceof AlreadyBookedError) return new Problem("already_booked", err.message);
   if (err instanceof RequestIdReusedError) return new Problem("request_id_reused", err.message);
   if (err instanceof PossibleDuplicateError) {
     return new Problem(

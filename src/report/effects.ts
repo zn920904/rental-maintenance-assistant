@@ -1,44 +1,10 @@
-import type * as z from "zod";
+import { call, failureOf, NO_ANSWER, post, UNAVAILABLE, type Failure, type Fetch } from "@/browser/request";
 import type { SafetyAnswers } from "@/domain/triage";
-import { Answer, Conversation, PhotoPlace, PhotoReading, ProblemBody, Reported, Started, StoredPhoto } from "./api";
+import { Answer, Conversation, PhotoPlace, PhotoReading, Reported, Started, StoredPhoto } from "./api";
 import type { Pending, Problem, ReportEvent, Review } from "./machine";
 import { preparePhoto, type PreparedPhoto } from "./prepare-photo";
 
 // Everything that talks to the server. An effect never throws: it returns the next event.
-
-type Fetch = typeof fetch;
-
-const UNAVAILABLE = "The service cannot be reached right now.";
-const json = { "content-type": "application/json" };
-const post = (body: unknown, signal: AbortSignal): RequestInit => ({
-  method: "POST",
-  headers: json,
-  body: JSON.stringify(body),
-  signal,
-});
-
-type Failure = { status: number; code: string; openTickets?: z.infer<typeof ProblemBody>["openTickets"] };
-type Result<T> = { ok: true; data: T } | ({ ok: false } & Failure);
-const NO_ANSWER: Failure = { status: 0, code: "" };
-
-async function call<S extends z.ZodType>(
-  fetchImpl: Fetch, url: string, init: RequestInit, schema: S,
-): Promise<Result<z.infer<S>>> {
-  try {
-    const res = await fetchImpl(url, init);
-    if (!res.ok) return { ok: false, ...(await failureOf(res)) };
-    const parsed = schema.safeParse(await res.json());
-    return parsed.success ? { ok: true, data: parsed.data } : { ok: false, ...NO_ANSWER };
-  } catch {
-    return { ok: false, ...NO_ANSWER };
-  }
-}
-
-async function failureOf(res: Response): Promise<Failure> {
-  const parsed = ProblemBody.safeParse(await res.json().catch(() => null));
-  const { type: code, openTickets } = parsed.success ? parsed.data : { type: "", openTickets: undefined };
-  return { status: res.status, code, openTickets };
-}
 
 export async function startConversation(
   fetchImpl: Fetch, unitId: string, safety: SafetyAnswers, signal: AbortSignal,

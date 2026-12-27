@@ -1,6 +1,7 @@
-import { useEffect, useEffectEvent, useReducer } from "react";
+import { useReducer } from "react";
+import { useJob } from "@/browser/use-job";
 import { addPhoto, reload, sendMessage, sendReport, startConversation } from "./effects";
-import { INITIAL, next, type ReportEvent } from "./machine";
+import { INITIAL, next } from "./machine";
 
 // Connects the machine to the server. The state says what it is waiting for.
 export function useReport(unitId: string) {
@@ -34,21 +35,4 @@ export function useReport(unitId: string) {
   });
 
   return [state, dispatch] as const;
-}
-
-// Runs once per job. When the state moves on, the request stops and its answer is dropped.
-function useJob(
-  job: string | null,
-  dispatch: (event: ReportEvent) => void,
-  run: (signal: AbortSignal) => Promise<ReportEvent | null>,
-) {
-  const start = useEffectEvent(run);
-  useEffect(() => {
-    if (!job) return;
-    const abandoned = new AbortController();
-    void start(abandoned.signal).then((event) => {
-      if (event && !abandoned.signal.aborted) dispatch(event);
-    });
-    return () => abandoned.abort();
-  }, [job, dispatch]);
 }

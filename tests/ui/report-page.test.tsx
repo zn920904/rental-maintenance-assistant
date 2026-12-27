@@ -36,6 +36,7 @@ const COMPLETE = `${PHOTOS}/s1/complete`;
 const READ = `${PHOTOS}/s1/reading`;
 const LOAD = "GET /api/conversations/c1";
 const SEND = "POST /api/reports";
+const VISIT = "/api/tickets/abcdef12-0000/visit";
 
 // A small and clean picture, which the page sends as it is
 const LEAK = new File([readFileSync("tests/fixtures/photos/sink-leak.jpg")], "leak.jpg", { type: "image/jpeg" });
@@ -315,5 +316,120 @@ describe("while an answer is on its way", () => {
     await start("new");
     await act(async () => old(await answer(QUESTION, "Whi")(null)));
     expect(result.current[0]).toMatchObject({ step: "chat", messages: [], pending: { clientMessageId: "new", preview: null } });
+  });
+});
+
+describe("the visit", () => {
+  const at = (day: number, hour: number) => `2026-12-${day}T${String(hour).padStart(2, "0")}:00:00.000Z`;
+  const slot = (day: number, hour: number, change = {}) => ({
+    startsAt: at(day, hour), endsAt: at(day, hour + 4), free: true, afterDeadline: false, ...change,
+  });
+  // Tuesday morning and Wednesday morning in Auckland
+  const FIRST = slot(28, 19);
+  const SECOND = slot(29, 19, { afterDeadline: true });
+  const TAKEN = slot(30, 19, { free: false });
+  const HOLD = { id: "h1", startsAt: FIRST.startsAt, endsAt: FIRST.endsAt, expiresAt: "2026-12-27T10:05:00Z" };
+  const times = (change = {}) => json({ visit: null, hold: null, windows: [FIRST, SECOND, TAKEN], ...change });
+  const LOAD_TIMES = `GET ${VISIT}`;
+  const HOLD_TIME = `PUT ${VISIT}/hold`;
+  const CONFIRM = `POST ${VISIT}`;
+
+  async function report(result: unknown = REPORTED) {
+    const user = await say("The tap drips", [answer(DRAFT)]);
+    routes[SEND] = [json(result, 201)];
+    await user.click(await screen.findByRole("button", { name: "Send report" }));
+    await screen.findByText("Your report was sent");
+    return user;
+  }
+  const first = () => screen.findByRole<HTMLInputElement>("radio", { name: /^Tue, Dec 29/ });
+
+  test("arrow keys reserve nothing, Continue holds, Confirm books", async () => {
+    routes[LOAD_TIMES] = [times()];
+    routes[HOLD_TIME] = [json({ hold: HOLD })];
+    routes[CONFIRM] = [json({ visit: HOLD }, 201)];
+    const user = await report();
+    (await first()).focus();
+    await user.keyboard(" {ArrowDown}{ArrowUp}");
+    expect((await first()).checked).toBe(true);
+    expect(bodiesOf(HOLD_TIME)).toEqual([]);
+
+    await user.click(button("Continue"));
+    const confirm = await screen.findByRole("button", { name: "Confirm visit" });
+    expect(document.activeElement).toBe(confirm);
+    expect(screen.getByText(/It is not booked yet/)).toBeTruthy();
+    await user.click(confirm);
+    await screen.findByText("Your visit is booked");
+    expect(bodiesOf(HOLD_TIME)).toEqual([{ startsAt: FIRST.startsAt }]);
+    expect(bodiesOf(CONFIRM)).toEqual([{ holdId: "h1" }]);
+    expect(screen.getByRole("link", { name: "Add to my calendar" }).getAttribute("href")).toBe(`${VISIT}/calendar`);
+  });
+
+  test("a time says if it is taken, late, or shown by another clock on the phone", async () => {
+    routes[LOAD_TIMES] = [times()];
+    await report();
+    expect((await first()).parentElement?.textContent).toMatch(/your time/); // no test computer is in Auckland
+    expect(screen.getByText(/New Zealand Time/)).toBeTruthy();
+    expect(screen.getByRole("radio", { name: /^Thu, Dec 31.*Not available/ })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("radio", { name: /^Wed, Dec 30.*After the repair due date/ })).toHaveProperty("disabled", false);
+  });
+
+  test("a time that somebody else took has to be chosen again", async () => {
+    routes[LOAD_TIMES] = [times()];
+    routes[HOLD_TIME] = [problem(409, "window_taken")];
+    const user = await report();
+    await user.click(await first());
+    await user.click(button("Continue"));
+    expect((await screen.findByRole("alert")).textContent).toContain("Somebody else");
+    expect(await first()).toMatchObject({ disabled: true, checked: false });
+    expect(button("Continue")).toHaveProperty("disabled", true);
+  });
+
+  test("a hold that ended leads back to a fresh list", async () => {
+    routes[LOAD_TIMES] = [times(), times()];
+    routes[HOLD_TIME] = [json({ hold: HOLD })];
+    routes[CONFIRM] = [problem(409, "hold_expired")];
+    const user = await report();
+    await user.click(await first());
+    await user.click(button("Continue"));
+    await user.click(await screen.findByRole("button", { name: "Confirm visit" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("not held for you any more");
+    expect(bodiesOf(LOAD_TIMES)).toHaveLength(2);
+  });
+
+  test("a confirmation that failed is sent again with the same hold", async () => {
+    routes[LOAD_TIMES] = [times()];
+    routes[HOLD_TIME] = [json({ hold: HOLD })];
+    routes[CONFIRM] = [problem(503, "x"), json({ visit: HOLD })];
+    const user = await report();
+    await user.click(await first());
+    await user.click(button("Continue"));
+    await user.click(await screen.findByRole("button", { name: "Confirm visit" }));
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
+    await screen.findByText("Your visit is booked");
+    expect(bodiesOf(CONFIRM)).toEqual([{ holdId: "h1" }, { holdId: "h1" }]);
+  });
+
+  test("another time can be chosen, and the held one is still marked", async () => {
+    routes[LOAD_TIMES] = [times(), times({ hold: HOLD })];
+    routes[HOLD_TIME] = [json({ hold: HOLD })];
+    const user = await report();
+    await user.click(await first());
+    await user.click(button("Continue"));
+    await user.click(await screen.findByRole("button", { name: "Choose another time" }));
+    expect((await first()).checked).toBe(true);
+    expect(screen.getByText(/Held for you until/)).toBeTruthy();
+  });
+
+  test("a list that failed to load can be loaded again", async () => {
+    routes[LOAD_TIMES] = [problem(503, "x"), times()];
+    const user = await report();
+    await user.click(await screen.findByRole("button", { name: "Load the times again" }));
+    await first();
+  });
+
+  test("an emergency is not asked for a time", async () => {
+    await report({ ...REPORTED, ticket: { ...REPORTED.ticket, severity: "emergency" } });
+    expect(screen.queryByText("When can we come?")).toBeNull();
+    expect(bodiesOf(LOAD_TIMES)).toEqual([]);
   });
 });

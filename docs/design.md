@@ -2,9 +2,9 @@
 
 | Part | Status |
 |---|---|
-| Emergency rules, deadlines, duplicate handling, ticket history, AI intake with stored conversations, photos, ticket briefs, report page | Implemented |
+| Emergency rules, deadlines, duplicate handling, ticket history, AI intake with stored conversations, photos, ticket briefs, report page, booking a visit | Implemented |
 | Sign-in and access control, cost responsibility | Planned |
-| Vendor scheduling, notifications and escalation, pages for managers and vendors, Salesforce | Planned |
+| Calendars of real vendors, notifications and escalation, pages for managers and vendors, Salesforce | Planned |
 
 ## Reports and tickets
 
@@ -31,7 +31,7 @@ A **report** is one message from a tenant. A **ticket** is one problem that need
 | 7 | The server looks for an open issue on the same unit. A repeat report is attached to it instead of creating a second one. | app data |
 | 8 | Rules decide cost responsibility and response deadlines from the facts. | app data |
 | 9 | The tenant confirms the summary. The work order is created with an idempotency key. | app data, system of record |
-| 10 | A vendor with the right trade is offered; the tenant picks a slot, held briefly while they confirm. | fast state, app data |
+| 10 | A vendor with the right trade is offered; the tenant picks a slot, held briefly while they confirm. | app data |
 | 11 | Events notify all three parties. A scheduled check escalates anything about to miss a deadline. | integration |
 | 12 | Every step is logged and measured: latency, tokens, cost, rule outcomes, missed deadlines. | observability, cloud |
 
@@ -148,6 +148,29 @@ Known limits: Chrome and Firefox cannot open HEIC photos, and the tenant is aske
 | The focus moves to the next action, and one status line is always on the page | The page can be used with a keyboard and a screen reader |
 
 Known limits: a reload of the page starts again, although the server still has the conversation. A report without a sign-in means that whoever knows the link of a home can report for it. The page is in English only, while the assistant answers in the tenant's language.
+
+## Visits
+
+After a report that is not an emergency, the tenant can choose when somebody comes: hold a time, read it once more, confirm it. The report is stored before that, so a tenant who leaves here loses nothing.
+
+| Decision | Reason |
+|---|---|
+| A window is a calendar date and an hour on the clock of the home, turned into an instant one by one | Adding 24 hours is wrong on the two days a year when the clocks change |
+| Two windows on each of the next five work days, not within twelve hours, not on six public holidays | The holidays are rules and not a list of dates, because a list ends without anybody noticing |
+| The clock of the home comes first. The phone's own time is added with its date, only if it differs | The visit happens at the home |
+| A time after the repair due date is offered but marked | The tenant may want it. Hiding it could leave no time at all |
+| The tenant chooses a time, not a vendor. A time is free while any vendor of the trade is free | Which company comes is not the tenant's problem |
+| A hold and a booking are the same row, unique per vendor and time | One statement decides who gets a time, and confirming only changes the status |
+| A hold that ended needs no clean-up job. The next ticket takes the row over with a new id | The old id cannot confirm somebody else's time |
+| The new time is won before the old one is given back | Otherwise a tenant who comes too late loses both |
+| Giving back skips a row that is locked | Two tickets that swap ended holds would wait for each other for ever |
+| The hold is the key of the confirmation | A second tap or a retry returns the same visit |
+| Every change of a visit locks its ticket first, and so does closing the ticket | A closed ticket never keeps a visit. Closing gives a future time back |
+| An emergency gets no windows | It must not wait for a time that suits |
+| In the list, a choice reserves nothing until "Continue" | With a keyboard, every arrow key changes the choice |
+| The page says until when a time is held, without a countdown | A ticking number is noise in a screen reader and pressure for everybody |
+
+Known limits: vendors are demo data and are assumed to work in one whole state with one time zone, without travel times. The first free vendor gets the visit. A booked visit cannot be moved or cancelled by the tenant yet, only by closing the ticket. If a ticket becomes an emergency later, its visit stays as it is. Nobody is notified. Without a sign-in, whoever knows the id of a ticket can book its visit.
 
 ## Ticket lookup
 
@@ -282,11 +305,11 @@ Queries are scoped by role in one data-access layer, and responses are built fro
 
 ## No double dispatch
 
-Three separate cases. The first two are implemented:
+Three separate cases:
 
 1. **Same submission sent twice** (double tap, retry): unique idempotency key.
 2. **Same problem reported again**, perhaps by a roommate: look for an open ticket with the same unit and category. The tenant decides whether it is the same problem; nothing is merged silently. Reports for one unit are handled one after another by locking the unit row, because two people reporting at the same moment would otherwise both find nothing.
-3. **Two dispatchers at once**: a partial unique index allows one active assignment per work order.
+3. **Two bookings at once**: a unique index allows one row per vendor and time, and a partial unique index allows one booked visit per ticket.
 
 An emergency never waits for the tenant's answer. It joins the open ticket, raises its severity and tightens the deadlines.
 
@@ -299,9 +322,9 @@ Known limit: two reports of the same problem under different categories are not 
 | Conversations, photo metadata, submission attempts | Postgres | none |
 | Rule tables and decisions | Repository (rules), Postgres (decisions) | Work order holds the outcome |
 | Units, tenants, appliances, work orders | Salesforce | Postgres: IDs and the fields needed for scoping |
-| Appointments and slot assignments | Postgres | Salesforce: confirmed time |
+| Appointments and holds | Postgres | Salesforce: confirmed time |
 | Photos | S3 | none |
-| Slot holds, rate limits, cache | Redis | rebuildable |
+| Rate limits, cache | Redis | rebuildable |
 
 ## Production rules
 

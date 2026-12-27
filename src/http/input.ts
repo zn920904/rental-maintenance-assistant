@@ -57,6 +57,10 @@ export const ReportBody = z.object({
   sameAs: z.union([z.literal("none"), z.uuid()], 'must be a ticket id or "none"').optional(),
 });
 
+// The start names the window. It is compared as an instant, so any offset is fine.
+export const HoldBody = z.object({ startsAt: z.iso.datetime({ offset: true }).transform((s) => new Date(s)) });
+export const VisitBody = z.object({ holdId: sameCaseId });
+
 export const CloseTicketBody = z.object({ status: z.enum(["resolved", "cancelled"]) });
 
 // A malformed id cannot name anything, so answer 404 without a query.
