@@ -11,6 +11,7 @@ const draft = (relatedTicket: typeof OPEN | null = null): Turn => ({ kind: "draf
 const EMERGENCY: Turn = { kind: "emergency", safetyInstructions: ["Leave the home now."], report: { ...REPORT, category: "gas" } };
 const RESULT = { safetyInstructions: [], ticket: { id: "t1", severity: "routine" as const, deadlines: [] } };
 const READING = { readable: true, draftText: "Water under the sink.", emergency: null };
+const STORED = { id: "s1", name: "leak.jpg" };
 const file = new File(["x"], "leak.jpg", { type: "image/jpeg" });
 
 const after = (state: ReportState, ...events: ReportEvent[]) => events.reduce(next, state);
@@ -36,12 +37,14 @@ const STATES: Record<string, ReportState> = {
   chat: CHAT,
   "chat, typed": next(CHAT, { type: "TYPE", text: "The tap drips" }),
   "chat, waiting": WAITING,
+  "chat, with photo": { ...CHAT, photos: [STORED] },
   "chat, reading photo": READING_PHOTO,
   "chat, retryable": next(WAITING, failed("retryable")),
   "chat, superseded": next(WAITING, failed("superseded")),
   "chat, fatal": next(WAITING, failed("fatal")),
   review: REVIEW,
   "review, choice": CHOICE,
+  "review, with photo": { ...REVIEW, photos: [STORED] },
   "review, sending": SENDING,
   "review, failed": next(SENDING, { type: "REPORT_FAILED", message: "x" }),
   "review, emergency": URGENT,
@@ -70,9 +73,10 @@ const EVENTS: [string, ReportEvent][] = [
   ["RELOADED (reported)", { type: "RELOADED", status: "reported", messages: [] }],
   ["RELOAD_FAILED", { type: "RELOAD_FAILED", message: "x" }],
   ["PHOTO_CHOSEN", { type: "PHOTO_CHOSEN", id: "p2", file }],
-  ["PHOTO_READ", { type: "PHOTO_READ", id: "p1", reading: READING }],
-  ["PHOTO_READ (emergency)", { type: "PHOTO_READ", id: "p1", reading: { ...READING, emergency: GAS } }],
+  ["PHOTO_READ", { type: "PHOTO_READ", id: "p1", stored: STORED, reading: READING }],
+  ["PHOTO_READ (emergency)", { type: "PHOTO_READ", id: "p1", stored: STORED, reading: { ...READING, emergency: GAS } }],
   ["PHOTO_FAILED", { type: "PHOTO_FAILED", id: "p1", message: "x" }],
+  ["REMOVE_PHOTO", { type: "REMOVE_PHOTO", id: "s1" }],
   ["USE_FORM", { type: "USE_FORM" }],
   ["EDIT", { type: "EDIT", change: { room: "bathroom" } }],
   ["CHOOSE", { type: "CHOOSE", sameAs: "none" }],
@@ -172,26 +176,26 @@ describe("the conversation", () => {
 
 describe("photos", () => {
   test("the text of a photo is added to the draft and not sent", () => {
-    const chat = after(READING_PHOTO, { type: "TYPE", text: "Look:" }, { type: "PHOTO_READ", id: "p1", reading: READING });
+    const chat = after(READING_PHOTO, { type: "TYPE", text: "Look:" }, { type: "PHOTO_READ", id: "p1", stored: STORED, reading: READING });
     expect(chat).toMatchObject({ draft: "Look:\nWater under the sink.", photo: { status: "read" }, pending: null });
   });
 
   test("a slow answer about a replaced photo is ignored", () => {
     const second = next(READING_PHOTO, { type: "PHOTO_CHOSEN", id: "p2", file });
-    expect(next(second, { type: "PHOTO_READ", id: "p1", reading: READING })).toBe(second);
+    expect(next(second, { type: "PHOTO_READ", id: "p1", stored: STORED, reading: READING })).toBe(second);
     expect(next(second, { type: "PHOTO_FAILED", id: "p1", message: "x" })).toBe(second);
   });
 
   test("a message does not wait for a photo", () => {
     expect(after(READING_PHOTO, { type: "TYPE", text: "I smell gas" }, send)).toMatchObject({
       pending: { text: "I smell gas" },
-      photo: { status: "none" },
+      photo: { status: "failed", message: expect.stringContaining("choose it again") },
     });
   });
 
   test("a danger in a photo leads to the advice and keeps the words", () => {
     const reading = { ...READING, draftText: "Dark marks.", emergency: GAS };
-    expect(after(READING_PHOTO, { type: "TYPE", text: "The outlet" }, { type: "PHOTO_READ", id: "p1", reading })).toMatchObject({
+    expect(after(READING_PHOTO, { type: "TYPE", text: "The outlet" }, { type: "PHOTO_READ", id: "p1", stored: STORED, reading })).toMatchObject({
       step: "review",
       safetyInstructions: GAS.safetyInstructions,
       report: { description: "The outlet\nDark marks.", safety: GAS.safety },
@@ -202,8 +206,35 @@ describe("photos", () => {
     [true, /in words/],
     [false, /hard to read/],
   ])("a photo without a text (readable: %s) says so", (readable, message) => {
-    const chat = next(READING_PHOTO, { type: "PHOTO_READ", id: "p1", reading: { readable, draftText: null, emergency: null } }) as Chat;
+    const chat = next(READING_PHOTO, { type: "PHOTO_READ", id: "p1", stored: STORED, reading: { readable, draftText: null, emergency: null } }) as Chat;
     expect(chat.photo).toEqual({ status: "failed", message: expect.stringMatching(message) });
+    expect(chat.photos).toEqual([STORED]); // the repair team can still use it
+  });
+});
+
+describe("the photos of a report", () => {
+  const WITH_PHOTO = next(READING_PHOTO, { type: "PHOTO_READ", id: "p1", stored: STORED, reading: READING });
+
+  test("stay through the review and back", () => {
+    const review = after(WITH_PHOTO, send, ok(draft()));
+    expect(review).toMatchObject({ step: "review", photos: [STORED] });
+    expect(next(review, { type: "BACK" })).toMatchObject({ step: "chat", photos: [STORED] });
+    expect(next(WITH_PHOTO, { type: "USE_FORM" })).toMatchObject({ photos: [STORED] });
+    const urgent = { type: "PHOTO_READ" as const, id: "p1", stored: STORED, reading: { ...READING, emergency: GAS } };
+    expect(next(READING_PHOTO, urgent)).toMatchObject({ step: "review", photos: [STORED] });
+  });
+
+  test("a photo that could not be read is kept, one that was not sent is not", () => {
+    const lost = { type: "PHOTO_FAILED" as const, id: "p1", message: "x" };
+    expect(next(READING_PHOTO, { ...lost, stored: STORED })).toMatchObject({ photos: [STORED] });
+    expect(next(READING_PHOTO, lost)).toMatchObject({ photos: [], photo: { status: "failed" } });
+  });
+
+  test("removing one makes it another report", () => {
+    const broken = { ...next(SENDING, { type: "REPORT_FAILED", message: "down" }), photos: [STORED] } as Review;
+    expect(next(broken, { type: "REMOVE_PHOTO", id: "s1" })).toMatchObject({ photos: [], submit: null });
+    const sending = { ...SENDING, photos: [STORED] };
+    expect(next(sending, { type: "REMOVE_PHOTO", id: "s1" })).toBe(sending);
   });
 });
 

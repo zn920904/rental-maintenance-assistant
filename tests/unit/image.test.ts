@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { imageTokens } from "@/ai/image-tokens";
 import { imageSizeOf, imageTypeOf } from "@/domain/image";
-import { MAX_IMAGE_BYTES, readPhoto } from "@/http/image";
 
 const file = (name: string) => new Uint8Array(readFileSync(`tests/fixtures/photos/${name}`));
 const latin = (text: string) => Uint8Array.from(text, (c) => c.charCodeAt(0));
@@ -64,38 +63,6 @@ describe("the size comes from the header", () => {
     ["WebP of an unknown kind", webp("ABCD", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), "image/webp"],
   ] as const)("%s has no size", (_name, bytes, type) => {
     expect(imageSizeOf(bytes, type)).toBeNull();
-  });
-});
-
-describe("what is refused before a model is called", () => {
-  const send = (body: BodyInit, type: string, headers = {}) =>
-    readPhoto(
-      new Request("http://test.local", {
-        method: "POST",
-        body,
-        headers: { "content-type": type, ...headers },
-        duplex: "half",
-      } as RequestInit),
-    );
-
-  test("image/jpg is JPEG, as some phones write it", async () => {
-    expect(await send(file("sink-leak.jpg"), "image/jpg")).toMatchObject({ type: "image/jpeg", width: 900 });
-  });
-
-  test.each([
-    ["a JPEG sent as PNG", file("sink-leak.jpg"), "image/png", "image_type_mismatch"],
-    ["a renamed text file", latin("hello"), "image/jpeg", "image_type_mismatch"],
-    ["an empty body", new Uint8Array(), "image/png", "image_type_mismatch"],
-    ["a type that is not accepted", latin("<svg/>"), "image/svg+xml", "unsupported_media_type"],
-    ["a damaged header", png(800, 600).slice(0, 20), "image/png", "image_unreadable"],
-    ["8001 pixels", png(10, 8001), "image/png", "image_too_large"],
-    ["too many bytes", new Uint8Array(MAX_IMAGE_BYTES + 1), "image/png", "body_too_large"],
-  ])("%s", async (_name, bytes, type, code) => {
-    await expect(send(bytes, type)).rejects.toMatchObject({ code });
-  });
-
-  test("8000 pixels are accepted", async () => {
-    expect(await send(png(8000, 8000), "image/png")).toMatchObject({ width: 8000, height: 8000 });
   });
 });
 

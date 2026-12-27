@@ -8,6 +8,9 @@ import type { Emergency, Message, OpenTicket, PhotoReading, ReportDraft, Reporte
 export type Problem = { kind: "retryable" | "superseded" | "fatal"; message: string };
 export type Pending = { clientMessageId: string; text: string; preview: string | null };
 
+// A photo that will be sent with the report
+export type Attached = { id: string; name: string };
+
 type Photo =
   | { status: "none" }
   | { status: "reading"; id: string; file: File }
@@ -23,6 +26,7 @@ export type Chat = {
   draft: string;
   pending: Pending | null;
   photo: Photo;
+  photos: Attached[];
   problem: Problem | null;
 };
 
@@ -34,6 +38,7 @@ export type Review = {
   safetyInstructions: string[];
   note: string | null;
   report: ReportDraft;
+  photos: Attached[];
   // Open tickets that may be about the same problem. The tenant has to choose one, or "none".
   candidates: OpenTicket[];
   sameAs: string | null;
@@ -63,8 +68,9 @@ export type ReportEvent =
   | { type: "RELOADED"; status: "open" | "reported"; messages: Message[] }
   | { type: "RELOAD_FAILED"; message: string }
   | { type: "PHOTO_CHOSEN"; id: string; file: File }
-  | { type: "PHOTO_READ"; id: string; reading: PhotoReading }
-  | { type: "PHOTO_FAILED"; id: string; message: string }
+  | { type: "PHOTO_READ"; id: string; stored: Attached; reading: PhotoReading }
+  | { type: "PHOTO_FAILED"; id: string; stored?: Attached; message: string }
+  | { type: "REMOVE_PHOTO"; id: string }
   | { type: "USE_FORM" }
   | { type: "EDIT"; change: Partial<Pick<ReportDraft, "category" | "room" | "description">> }
   | { type: "CHOOSE"; sameAs: string }
@@ -77,6 +83,7 @@ export type ReportEvent =
 
 export const INITIAL: ReportState = { step: "safety", answers: {}, problem: null };
 const NO_PHOTO: Photo = { status: "none" };
+const NOT_ADDED: Photo = { status: "failed", message: "Your message went first, so the photo was not added. Please choose it again." };
 
 export const allAnswered = (answers: Partial<SafetyAnswers>): answers is SafetyAnswers =>
   TRIGGERS.every((trigger) => answers[trigger] !== undefined);
@@ -118,6 +125,7 @@ function started(safety: SafetyAnswers, event: Extract<ReportEvent, { type: "STA
     draft: "",
     pending: null,
     photo: NO_PHOTO,
+    photos: [],
     problem: null,
   };
   return event.emergency ? emergencyReview(chat, event.emergency) : chat;
@@ -137,7 +145,7 @@ function inChat(state: Chat, event: ReportEvent): ReportState {
         pending: { clientMessageId: event.clientMessageId, text, preview: null },
         draft: event.quickReply ? state.draft : "",
         // A message can be urgent, so it does not wait for a photo.
-        photo: NO_PHOTO,
+        photo: photo.status === "reading" ? NOT_ADDED : NO_PHOTO,
       };
     }
     case "PREVIEW":
@@ -179,16 +187,24 @@ function inChat(state: Chat, event: ReportEvent): ReportState {
       if (photo.status !== "reading" || photo.id !== event.id) return state;
       const { readable, draftText, emergency } = event.reading;
       const draft = join(state.draft, draftText ?? "");
-      if (emergency) return emergencyReview({ ...state, draft }, emergency);
-      if (draftText) return { ...state, draft, photo: { status: "read" } };
+      const photos = [...state.photos, event.stored];
+      if (emergency) return emergencyReview({ ...state, draft, photos }, emergency);
+      if (draftText) return { ...state, draft, photos, photo: { status: "read" } };
       const message = readable
-        ? "Nothing broken was recognized. Please describe the problem in words."
-        : "This photo is hard to read. Take another one, or describe the problem in words.";
-      return { ...state, photo: { status: "failed", message } };
+        ? "The photo was added, but nothing broken was recognized. Please describe the problem in words."
+        : "The photo was added, but it is hard to read. Take another one, or describe the problem in words.";
+      return { ...state, photos, photo: { status: "failed", message } };
     }
     case "PHOTO_FAILED":
       if (photo.status !== "reading" || photo.id !== event.id) return state;
-      return { ...state, photo: { status: "failed", message: event.message } };
+      return {
+        ...state,
+        // Stored but not read: the repair team can still see it.
+        photos: event.stored ? [...state.photos, event.stored] : state.photos,
+        photo: { status: "failed", message: event.message },
+      };
+    case "REMOVE_PHOTO":
+      return withoutPhoto(state, event.id);
     case "USE_FORM":
       return review(state, { category: null, room: null, description: words(state), safety: state.safety });
     default:
@@ -206,14 +222,16 @@ function inReview(state: Review, event: ReportEvent): ReportState {
       // The tickets were found for the old trade.
       return report.category === state.report.category ? edited : { ...edited, candidates: [], sameAs: null };
     }
+    case "REMOVE_PHOTO":
+      return sending ? state : withoutPhoto(state, event.id, { submit: null });
     case "CHOOSE":
       return sending || state.candidates.length === 0 ? state : { ...state, sameAs: event.sameAs, submit: null, problem: null };
     case "BACK": {
       // In an emergency there is nothing left to discuss.
       if (sending || state.safetyInstructions.length > 0) return state;
-      const { conversationId, messages, report } = state;
+      const { conversationId, messages, photos, report } = state;
       return {
-        step: "chat", conversationId, messages, safety: report.safety,
+        step: "chat", conversationId, messages, photos, safety: report.safety,
         draft: "", pending: null, photo: NO_PHOTO, problem: null,
       };
     }
@@ -256,9 +274,9 @@ function settle(chat: Chat): ReportState {
   }
 }
 
-function review({ conversationId, messages }: Chat, report: ReportDraft): Review {
+function review({ conversationId, messages, photos }: Chat, report: ReportDraft): Review {
   return {
-    step: "review", conversationId, messages, report,
+    step: "review", conversationId, messages, photos, report,
     safetyInstructions: [], note: null, candidates: [], sameAs: null, submit: null, problem: null,
   };
 }
@@ -267,6 +285,11 @@ const emergencyReview = (chat: Chat, { category, safety, safetyInstructions }: E
   ...review(chat, { category, room: null, description: words(chat), safety }),
   safetyInstructions,
 });
+
+function withoutPhoto<S extends Chat | Review>(state: S, id: string, change: Partial<S> = {}): S {
+  const photos = state.photos.filter((photo) => photo.id !== id);
+  return photos.length === state.photos.length ? state : { ...state, ...change, photos };
+}
 
 const join = (...texts: string[]) => texts.map((t) => t.trim()).filter(Boolean).join("\n");
 

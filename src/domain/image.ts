@@ -2,6 +2,12 @@
 
 export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 export type ImageType = (typeof IMAGE_TYPES)[number];
+export const FILE_ENDINGS: Record<ImageType, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+
+// The limits of Claude on Bedrock: 5 MB in base64, which is 3.75 MB of image, and 8000 pixels.
+export const MAX_IMAGE_BYTES = 3_750_000;
+export const MAX_SIDE = 8000;
+
 export type Size = { width: number; height: number };
 
 const text = (bytes: Uint8Array, start: number, length: number) =>

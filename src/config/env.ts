@@ -15,8 +15,11 @@ const EnvSchema = z
     AI_OUTPUT_MODE: z.enum(["jsonTool", "outputFormat"]).default("jsonTool"),
     // How long Bedrock keeps the fixed start of an intake request. Ignored below the model's minimum size.
     AI_PROMPT_CACHE: z.enum(["off", "5m", "1h"]).default("5m"),
-    // Shows manager and vendor briefs without a sign-in.
+    // Shows manager and vendor briefs and photos without a sign-in.
     STAFF_PREVIEW: z.stringbool().default(false),
+    PHOTO_STORE: z.enum(["local", "s3"]).default("local"),
+    PHOTO_BUCKET: z.string().optional(),
+    PHOTO_DIR: z.string().default(".data/photos"),
   })
   .superRefine((env, ctx) => {
     const reject = (key: string, message: string) =>
@@ -27,6 +30,10 @@ const EnvSchema = z
     if (env.APP_ENV !== "development" && env.STAFF_PREVIEW) {
       reject("STAFF_PREVIEW", `not allowed when APP_ENV is ${env.APP_ENV}`);
     }
+    if (env.APP_ENV !== "development" && env.PHOTO_STORE === "local") {
+      reject("PHOTO_STORE", `must be "s3" when APP_ENV is ${env.APP_ENV}`);
+    }
+    if (env.PHOTO_STORE === "s3" && !env.PHOTO_BUCKET) reject("PHOTO_BUCKET", "is needed with PHOTO_STORE=s3");
     // A "us." or "eu." model id works only from a region in that geography.
     const geography = env.BEDROCK_MODEL_ID.match(/^(us|eu)\./)?.[1];
     if (env.AI_PROVIDER === "bedrock" && geography && !env.AWS_REGION.startsWith(`${geography}-`)) {

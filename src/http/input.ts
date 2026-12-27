@@ -1,5 +1,6 @@
 import * as z from "zod";
 import { NotFoundError } from "@/domain/errors";
+import { IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_SIDE } from "@/domain/image";
 import { ROOMS } from "@/domain/rooms";
 import { BRIEF_AUDIENCES, CATEGORIES, MAX_DESCRIPTION } from "@/domain/types";
 import { Problem } from "./problem";
@@ -33,12 +34,22 @@ export const TurnBody = z.object({
   text: tenantText,
 });
 
+const pixels = z.int().min(1).max(MAX_SIDE);
+export const PhotoBody = z.object({
+  type: z.enum(IMAGE_TYPES),
+  bytes: z.int().min(1).max(MAX_IMAGE_BYTES),
+  width: pixels,
+  height: pixels,
+});
+
 export const ReportBody = z.object({
   unitId: z.uuid(),
   // Chosen by the client and sent again unchanged on a retry.
   clientRequestId: z.uuid(),
   // The conversation that prepared this report, if there was one
   conversationId: sameCaseId.optional(),
+  // Uploaded in that conversation. The tenant decides which of them are sent.
+  photoIds: z.array(sameCaseId).max(20).optional(),
   category: z.enum(CATEGORIES),
   room: z.enum(ROOMS).nullish(),
   description: tenantText,
@@ -49,7 +60,7 @@ export const ReportBody = z.object({
 export const CloseTicketBody = z.object({ status: z.enum(["resolved", "cancelled"]) });
 
 // A malformed id cannot name anything, so answer 404 without a query.
-export function idFrom(value: string, resource: "unit" | "ticket" | "conversation") {
+export function idFrom(value: string, resource: "unit" | "ticket" | "conversation" | "photo") {
   if (!z.uuid().safeParse(value).success) throw new NotFoundError(resource);
   return value.toLowerCase();
 }
@@ -84,7 +95,7 @@ export async function readBody<S extends z.ZodType>(req: Request, schema: S): Pr
 }
 
 // Counts while reading and stops early, so a large upload never fills the memory.
-export async function readLimited(req: Request, limit: number) {
+export async function readLimited(req: Request | Response, limit: number) {
   const tooLarge = () => new Problem("body_too_large", `the limit is ${limit} bytes`);
   if (Number(req.headers.get("content-length")) > limit) throw tooLarge();
 

@@ -49,6 +49,12 @@ const message = z.object({ id: z.string(), role: z.enum(["tenant", "assistant"])
 export type Message = z.infer<typeof message>;
 export const Conversation = z.object({ status: z.enum(["open", "reported"]), messages: z.array(message) });
 
+export const PhotoPlace = z.object({
+  id: z.string(),
+  upload: z.object({ url: z.string(), method: z.literal("PUT"), headers: z.record(z.string(), z.string()) }),
+});
+export const StoredPhoto = z.object({ id: z.string(), status: z.literal("stored") });
+
 export const PhotoReading = z.object({
   readable: z.boolean(),
   draftText: z.string().nullable(),

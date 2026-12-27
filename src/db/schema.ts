@@ -17,6 +17,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { IntakeResult } from "@/ai/intake";
 import type { BriefOutput, PhotoOutput } from "@/ai/output";
+import type { ImageType } from "@/domain/image";
 import { ROOMS } from "@/domain/rooms";
 import type { SafetyAnswers } from "@/domain/triage";
 import * as t from "@/domain/types";
@@ -31,6 +32,7 @@ export const room = pgEnum("room", ROOMS);
 export const briefAudience = pgEnum("brief_audience", t.BRIEF_AUDIENCES);
 export const ticketStatus = pgEnum("ticket_status", ["open", "resolved", "cancelled"]);
 export const conversationStatus = pgEnum("conversation_status", ["open", "reported"]);
+export const photoStatus = pgEnum("photo_status", ["pending", "stored"]);
 export const messageRole = pgEnum("message_role", ["tenant", "assistant"]);
 export const eventType = pgEnum("ticket_event_type", [
   "opened",
@@ -151,7 +153,35 @@ export const conversationMessages = pgTable(
   ],
 );
 
-// What the model saw in a photo, so the same photo is paid for once. The photo is not stored.
+// A photo from a tenant. The file is in the photo storage, and this row says what it is.
+export const photos = pgTable(
+  "photos",
+  {
+    id: id(),
+    // No cascade: the file has to be deleted too.
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id),
+    // Set when the tenant sends the photo with a report
+    reportId: uuid("report_id").references(() => reports.id),
+    storageKey: text("storage_key").notNull().unique(),
+    type: text("type").$type<ImageType>().notNull(),
+    bytes: integer("bytes").notNull(),
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+    status: photoStatus("status").notNull().default("pending"),
+    // Of the bytes that were checked
+    sha256: text("sha256"),
+    createdAt: instant("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("photos_conversation_idx").on(table.conversationId),
+    index("photos_report_idx").on(table.reportId),
+    check("photos_checked", sql`(${table.status} = 'stored') = (${table.sha256} is not null)`),
+  ],
+);
+
+// What the model saw in a photo, so the same photo is paid for once.
 export const photoReadings = pgTable(
   "photo_readings",
   {

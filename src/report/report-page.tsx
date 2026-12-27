@@ -4,7 +4,7 @@ import { useEffect, useRef, type Dispatch } from "react";
 import { ROOMS } from "@/domain/rooms";
 import { CATEGORIES, TRIGGERS, type Category, type Trigger } from "@/domain/types";
 import type { Message, Reported } from "./api";
-import { allAnswered, canSubmit, type Chat, type ReportEvent, type ReportState, type Review } from "./machine";
+import { allAnswered, canSubmit, type Attached, type Chat, type ReportEvent, type ReportState, type Review } from "./machine";
 import { useReport } from "./use-report";
 
 const QUESTIONS: Record<Trigger, string> = {
@@ -75,8 +75,8 @@ function focusMoment(state: ReportState) {
 function statusOf(state: ReportState) {
   if (state.step === "starting") return "Starting…";
   if (state.step === "chat" && state.pending && !state.problem) return "The assistant is thinking…";
-  if (state.step === "chat" && state.photo.status === "reading") return "Reading your photo…";
-  if (state.step === "chat" && state.photo.status === "read") return "Text from your photo was added. Please check it before you send it.";
+  if (state.step === "chat" && state.photo.status === "reading") return "Adding your photo…";
+  if (state.step === "chat" && state.photo.status === "read") return "Your photo was added, and its text is in the message. Please check it before you send it.";
   if (state.step === "review" && state.submit?.sending) return "Sending your report…";
   return "";
 }
@@ -187,6 +187,7 @@ function Conversation({ state, dispatch }: { state: Chat } & Send) {
           }}
         />
         {photo.status === "failed" && <p role="alert">{photo.message}</p>}
+        <Photos photos={state.photos} dispatch={dispatch} />
         <button type="submit" className="primary" disabled={!idle || !draft.trim()}>
           Send
         </button>
@@ -256,6 +257,7 @@ function Form({ state, dispatch, timeZone }: { state: Review; timeZone: string }
           value={report.description}
           onChange={(e) => dispatch({ type: "EDIT", change: { description: e.target.value } })}
         />
+        <Photos photos={state.photos} dispatch={dispatch} />
       </fieldset>
       {candidates.length > 0 && (
         <fieldset disabled={sending}>
@@ -289,6 +291,21 @@ function Form({ state, dispatch, timeZone }: { state: Review; timeZone: string }
     </form>
   );
 }
+
+// The tenant decides what the repair team sees.
+const Photos = ({ photos, dispatch }: { photos: Attached[] } & Send) =>
+  photos.length > 0 && (
+    <ul aria-label="Photos for the repair team" className="photos">
+      {photos.map(({ id, name }) => (
+        <li key={id}>
+          {name}
+          <button type="button" aria-label={`Remove ${name}`} onClick={() => dispatch({ type: "REMOVE_PHOTO", id })}>
+            Remove
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
 
 const SafetyAdvice = ({ instructions }: { instructions: string[] }) => (
   <section role="alert" className="emergency" tabIndex={-1} data-focus>

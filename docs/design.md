@@ -2,8 +2,8 @@
 
 | Part | Status |
 |---|---|
-| Emergency rules, deadlines, duplicate handling, ticket history, AI intake with stored conversations, photo readings, ticket briefs, report page | Implemented |
-| Sign-in and access control, photo storage, cost responsibility | Planned |
+| Emergency rules, deadlines, duplicate handling, ticket history, AI intake with stored conversations, photos, ticket briefs, report page | Implemented |
+| Sign-in and access control, cost responsibility | Planned |
 | Vendor scheduling, notifications and escalation, pages for managers and vendors, Salesforce | Planned |
 
 ## Reports and tickets
@@ -88,25 +88,48 @@ The server keeps the conversation. A client sends one new message and cannot wri
 
 Known limits: conversations without a report are kept forever, so they need a clean-up job before real tenants use this. Without a sign-in, whoever knows the id of a conversation can read it.
 
-## Photo readings
+## Photos
 
-`POST /api/conversations/:id/photo-readings` takes one image, lets the model describe it and returns a text that the tenant can send as the next message.
+A photo takes four requests: announce it, upload it to the storage, have it checked, have it read. The photo itself never passes through this server on its way in.
 
 | Decision | Reason |
 |---|---|
-| The type is read from the first bytes and must match the declared type | A file name or a header is only a claim |
-| Limits: 3.75 MB, counted while reading, and 8000 pixels per side, read from the header | These are the limits of Claude on Bedrock. Nothing is decoded or paid for before the check |
-| Only bytes are accepted, never a link | A link would make this server open addresses chosen by a stranger |
+| The browser turns the photo upright, makes it as small as the model sees it and drops everything but the picture | A camera file is several megabytes and contains the place where it was taken. That is the tenant's home |
+| A photo that is already small and clean is not changed | Drawing it again always loses quality |
+| An upload link allows one key, one type, one length and one upload within five minutes | Otherwise a checked photo could be replaced after the check |
+| The server reads the upload back: real type, announced size, and nothing but picture and colour | The link limits what is sent, not what the bytes are |
+| The check has a list of allowed parts, not of forbidden ones | An unknown way to hide data fails by default |
+| A refused file is deleted at once | It may contain the place |
+| The hash of the checked bytes is stored and compared before the model gets the photo | "Stored" has to mean "checked" |
+| The tenant sees the list of photos and can remove each one. Only listed photos are attached to the report | The tenant decides what the repair team sees |
+| A missing photo does not stop a report, and a photo that could not be read stays attached | Reporting must not depend on photos or on the model |
+| `pnpm photos:clean` deletes photos that no report used, the row first and the file in the same transaction | If the file cannot be deleted, the row stays and the next run tries again |
+| Only bytes are accepted, never a link to a photo | A link would make this server open addresses chosen by a stranger |
+
+### Reading
+
+| Decision | Reason |
+|---|---|
 | The model's text is a proposal, and the tenant sends it | The ticket holds what a tenant confirmed, not what a model believed it saw |
 | A serial number counts only if it matches one appliance registered for this home. O and 0, or I, L and 1, may be confused | The result is always an appliance that exists. A wrong serial number would order the wrong part |
 | An unknown serial number is not replaced by a matching model number | It can be a replaced appliance that is missing in the register |
 | The model names a visible danger, and the rules decide | The same as for text. It counts even if the photo is unreadable, because smoke makes it so |
-| The reading is stored under a hash of the image, the photo is not | The same photo is paid for once. A photo can show people and documents |
+| The reading is stored under a hash of the image | The same photo is paid for once |
 | If Bedrock refuses the image, the answer is 422, any other failure is 503 | A damaged photo never works, however often it is sent |
 
-A photo costs up to about 1,570 tokens with the default model, Claude Haiku 4.5, and larger photos are made smaller anyway. A phone should therefore send 1270 x 952 pixels (4:3) or 1456 x 819 (16:9): the model sees the same, and the upload is much smaller.
+### Storage
 
-Known limits: HEIC, the default format of an iPhone, has to be converted in the browser. The proposed text is in English. A burst of parallel requests can pass the limit of ten photos, and there is no limit per person before there is a sign-in. How well the model reads real photos has not been measured yet.
+In development, files are kept in `.data/photos`, and `/api/uploads` refuses what S3 would refuse. Other environments need `PHOTO_STORE=s3` and a bucket with these settings:
+
+- all public access blocked
+- a CORS rule that allows `PUT` with the headers `content-type` and `if-none-match` from the address of this app
+- permission for this server to read, write and delete objects and to list the bucket. Without the last one, S3 answers 403 instead of 404 for a missing file
+
+The signature is checked against the example in the AWS documentation. A real bucket has not been used yet.
+
+A photo costs up to about 1,570 tokens with the default model, Claude Haiku 4.5. Larger photos are made smaller by Claude anyway, so the browser does it first: a 12 megapixel photo becomes 1270 x 952.
+
+Known limits: Chrome and Firefox cannot open HEIC photos, and the tenant is asked for another format. An iPhone should convert them to JPEG, which has not been tried on a device. The proposed text is in English. A burst of parallel requests can pass the limits per conversation, and there is no limit per person before there is a sign-in. Colour profiles are kept whole, and their text could carry data. How well the model reads real photos has not been measured yet.
 
 ## Report page
 

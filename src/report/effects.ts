@@ -1,8 +1,8 @@
 import type * as z from "zod";
 import type { SafetyAnswers } from "@/domain/triage";
-import { IMAGE_TYPES } from "@/domain/image";
-import { Answer, Conversation, PhotoReading, ProblemBody, Reported, Started } from "./api";
+import { Answer, Conversation, PhotoPlace, PhotoReading, ProblemBody, Reported, Started, StoredPhoto } from "./api";
 import type { Pending, Problem, ReportEvent, Review } from "./machine";
+import { preparePhoto, type PreparedPhoto } from "./prepare-photo";
 
 // Everything that talks to the server. An effect never throws: it returns the next event.
 
@@ -136,30 +136,46 @@ export async function reload(fetchImpl: Fetch, conversationId: string, signal: A
   return { type: "RELOADED", ...result.data };
 }
 
-const MAX_PHOTO_BYTES = 3_750_000;
-
-export async function readPhoto(
-  fetchImpl: Fetch, conversationId: string, { id, file }: { id: string; file: File }, signal: AbortSignal,
+// Prepares a photo, sends it straight to the storage and has it read.
+export async function addPhoto(
+  fetchImpl: Fetch,
+  conversationId: string,
+  { id, file }: { id: string; file: File },
+  signal: AbortSignal,
+  prepare: (file: File) => Promise<PreparedPhoto | null> = preparePhoto,
 ): Promise<ReportEvent> {
   const failed = (message: string): ReportEvent => ({ type: "PHOTO_FAILED", id, message });
-  if (!IMAGE_TYPES.some((type) => type === file.type)) return failed("Please choose a JPEG, PNG or WebP photo.");
-  if (file.size > MAX_PHOTO_BYTES) return failed("This photo is larger than 3.75 MB.");
-  const init = { method: "POST", headers: { "content-type": file.type }, body: file, signal };
-  const result = await call(fetchImpl, `/api/conversations/${conversationId}/photo-readings`, init, PhotoReading);
-  if (result.ok) return { type: "PHOTO_READ", id, reading: result.data };
-  if (result.code === "photo_limit") return failed("No more photos can be read in this conversation.");
-  if (result.status === 415 || result.status === 422) return failed("This file cannot be read. Please choose another photo.");
-  return failed("The photo could not be read right now. Please describe the problem in words.");
+  const notSent = failed("The photo could not be sent. Please try again, or describe the problem in words.");
+  const photo = await prepare(file);
+  if (!photo) return failed("This photo cannot be opened here. Please choose a JPEG, PNG or WebP photo.");
+
+  const photos = `/api/conversations/${conversationId}/photos`;
+  const { type, width, height, data } = photo;
+  const place = await call(fetchImpl, photos, post({ type, width, height, bytes: data.size }, signal), PhotoPlace);
+  if (!place.ok) return place.code === "photo_limit" ? failed("No more photos can be added.") : notSent;
+
+  const { url, method, headers } = place.data.upload;
+  const sent = await fetchImpl(url, { method, headers, body: data, signal }).catch(() => null);
+  if (!sent?.ok) return notSent;
+  const checked = await call(fetchImpl, `${photos}/${place.data.id}/complete`, { method: "POST", signal }, StoredPhoto);
+  if (!checked.ok) return notSent;
+
+  const stored = { id: checked.data.id, name: file.name };
+  const reading = await call(fetchImpl, `${photos}/${stored.id}/reading`, { method: "POST", signal }, PhotoReading);
+  if (reading.ok) return { type: "PHOTO_READ", id, stored, reading: reading.data };
+  const message = "The photo was added, but it could not be read. Please describe the problem in words.";
+  return { type: "PHOTO_FAILED", id, stored, message };
 }
 
 export async function sendReport(
-  fetchImpl: Fetch, unitId: string, { conversationId, report, sameAs, submit }: Review, signal: AbortSignal,
+  fetchImpl: Fetch, unitId: string, { conversationId, report, photos, sameAs, submit }: Review, signal: AbortSignal,
 ): Promise<ReportEvent> {
   const body = {
     ...report,
     unitId,
     conversationId,
     clientRequestId: submit?.clientRequestId,
+    photoIds: photos.map((photo) => photo.id),
     sameAs: sameAs ?? undefined,
   };
   const result = await call(fetchImpl, "/api/reports", post(body, signal), Reported);

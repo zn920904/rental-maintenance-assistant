@@ -21,6 +21,12 @@ test.each([
     { DATABASE_URL, AI_PROVIDER: "bedrock", AWS_REGION: "eu-west-1" },
     "BEDROCK_MODEL_ID",
   ],
+  [
+    "local photos in production",
+    { DATABASE_URL, APP_ENV: "production", AI_PROVIDER: "bedrock" },
+    "PHOTO_STORE",
+  ],
+  ["a photo bucket without a name", { DATABASE_URL, PHOTO_STORE: "s3" }, "PHOTO_BUCKET"],
   ["a URL without postgres://", { DATABASE_URL: "localhost:5434" }, "DATABASE_URL"],
 ])("rejects %s", (_name, source, key) => {
   expect(() => parseEnv(source)).toThrow(key);

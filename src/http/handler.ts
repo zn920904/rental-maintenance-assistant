@@ -7,6 +7,7 @@ import {
   NotFoundError,
   PossibleDuplicateError,
   RequestIdReusedError,
+  StorageUnavailableError,
   TicketClosedError,
   TurnRunningError,
   TurnSupersededError,
@@ -38,6 +39,10 @@ export function problemFor(err: unknown, req: Request, requestId: string): Probl
   if (err instanceof CancelledError) {
     console.info(`${label} client left, model call cancelled`);
     return undefined;
+  }
+  if (err instanceof StorageUnavailableError) {
+    console.warn(`${label} failed:`, err.message);
+    return new Problem("storage_unavailable");
   }
   const problem = toProblem(err);
   if (problem) return problem;

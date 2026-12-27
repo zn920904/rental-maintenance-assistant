@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useReducer } from "react";
-import { readPhoto, reload, sendMessage, sendReport, startConversation } from "./effects";
+import { addPhoto, reload, sendMessage, sendReport, startConversation } from "./effects";
 import { INITIAL, next, type ReportEvent } from "./machine";
 
 // Connects the machine to the server. The state says what it is waiting for.
@@ -26,11 +26,11 @@ export function useReport(unitId: string) {
     });
   });
 
-  // A photo is read beside the conversation, so typing goes on.
+  // A photo is sent and read beside the conversation, so typing goes on.
   const photo = state.step === "chat" && state.photo.status === "reading" ? state.photo : null;
   useJob(photo && `photo:${photo.id}`, dispatch, async (signal) => {
     if (state.step !== "chat" || !photo) return null;
-    return readPhoto(request, state.conversationId, photo, signal);
+    return addPhoto(request, state.conversationId, photo, signal);
   });
 
   return [state, dispatch] as const;

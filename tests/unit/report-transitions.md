@@ -49,6 +49,15 @@
 - USE_FORM -> review
 - RESET -> safety
 
+## chat, with photo
+
+- TYPE -> chat
+- SEND (quick reply) -> chat, waiting
+- PHOTO_CHOSEN -> chat, reading photo
+- REMOVE_PHOTO -> chat
+- USE_FORM -> review
+- RESET -> safety
+
 ## chat, reading photo
 
 - TYPE -> chat, reading photo
@@ -94,6 +103,14 @@
 - EDIT -> review, choice
 - CHOOSE -> review, choice
 - BACK -> chat
+- RESET -> safety
+
+## review, with photo
+
+- REMOVE_PHOTO -> review
+- EDIT -> review
+- BACK -> chat
+- SUBMIT -> review, sending
 - RESET -> safety
 
 ## review, sending

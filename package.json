@@ -17,6 +17,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx --conditions=react-server scripts/seed.ts",
+    "photos:clean": "tsx --conditions=react-server scripts/clean-photos.ts",
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "lint-staged": {
@@ -26,6 +27,7 @@
     "@ai-sdk/amazon-bedrock": "^5.0.172",
     "@aws-sdk/credential-providers": "^3.1197.0",
     "ai": "^7.1.20",
+    "aws4fetch": "1.0.20",
     "drizzle-orm": "^0.45.4",
     "next": "16.5.3",
     "pg": "^8.23.1",

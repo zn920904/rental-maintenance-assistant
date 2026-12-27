@@ -1,7 +1,8 @@
 import { describe, expect, test, vi } from "vitest";
 import { eventStream } from "@/http/sse";
-import { readPhoto, reload, RESEND_DELAYS, sendMessage, sendReport, startConversation } from "@/report/effects";
+import { addPhoto, reload, RESEND_DELAYS, sendMessage, sendReport, startConversation } from "@/report/effects";
 import type { Review } from "@/report/machine";
+import type { PreparedPhoto } from "@/report/prepare-photo";
 
 const SAFE = { gas_smell: false, flooding: false, no_heat: false, door_not_locking: false, fire_or_electrical: false };
 const TURN = { kind: "question", message: "Which room?", quickReplies: [] };
@@ -113,31 +114,51 @@ describe("the other requests", () => {
     expect(await reload(server(Response.json(answer)).request, "c1", signal)).toEqual({ type: "RELOADED", ...answer });
     expect(await reload(server(problem(500, "x")).request, "c1", signal)).toMatchObject({ type: "RELOAD_FAILED" });
   });
+});
 
-  test("a photo is sent as it is, and a wrong file is not sent at all", async () => {
-    const file = new File(["bytes"], "leak.jpg", { type: "image/jpeg" });
-    const { request, sent } = server(Response.json({ readable: true, draftText: "Water", emergency: null }));
-    expect(await readPhoto(request, "c1", { id: "p1", file }, signal)).toMatchObject({ type: "PHOTO_READ", id: "p1" });
-    expect(sent[0].init).toMatchObject({ body: file, headers: { "content-type": "image/jpeg" } });
+describe("adding a photo", () => {
+  const file = new File(["original"], "leak.jpg", { type: "image/jpeg" });
+  const prepared: PreparedPhoto = { type: "image/jpeg", width: 4, height: 3, data: new Blob(["small"]) };
+  const upload = { url: "https://bucket.test/photos/x.jpg?signed", method: "PUT", headers: { "content-type": "image/jpeg", "if-none-match": "*" } };
+  const place = () => Response.json({ id: "s1", upload }, { status: 201 });
+  const stored = () => Response.json({ id: "s1", status: "stored" });
+  const READING = { readable: true, draftText: "Water", emergency: null };
+  const add = async (replies: Reply[], ready: PreparedPhoto | null = prepared) => {
+    const { request, sent } = server(...replies);
+    return { event: await addPhoto(request, "c1", { id: "p1", file }, signal, async () => ready), sent };
+  };
 
-    const heic = new File(["x"], "a.heic", { type: "image/heic" });
-    const large = new File([new Uint8Array(3_750_001)], "a.png", { type: "image/png" });
-    for (const [wrong, words] of [[heic, "JPEG"], [large, "3.75 MB"]] as const) {
-      expect(await readPhoto(request, "c1", { id: "p1", file: wrong }, signal)).toEqual({
-        type: "PHOTO_FAILED", id: "p1", message: expect.stringContaining(words),
-      });
-    }
-    expect(sent).toHaveLength(1);
+  test("asks for a place, sends the prepared photo there, has it checked and read", async () => {
+    const { event, sent } = await add([place(), new Response(), stored(), Response.json(READING)]);
+    expect(event).toEqual({ type: "PHOTO_READ", id: "p1", stored: { id: "s1", name: "leak.jpg" }, reading: READING });
+    expect(sent.map((s) => s.url)).toEqual([
+      "/api/conversations/c1/photos", upload.url, "/api/conversations/c1/photos/s1/complete", "/api/conversations/c1/photos/s1/reading",
+    ]);
+    expect(JSON.parse(String(sent[0].init.body))).toEqual({ type: "image/jpeg", width: 4, height: 3, bytes: 5 });
+    expect(sent[1].init).toMatchObject({ method: "PUT", headers: upload.headers, body: prepared.data });
   });
 
-  test.each([
-    [409, "photo_limit", "No more photos"],
-    [422, "image_unreadable", "another photo"],
-    [503, "photo_not_read", "in words"],
-  ])("a photo answered with %i %s", async (status, code, words) => {
-    const file = new File(["x"], "a.png", { type: "image/png" });
-    const event = await readPhoto(server(problem(status, code)).request, "c1", { id: "p1", file }, signal);
-    expect(event).toMatchObject({ type: "PHOTO_FAILED", message: expect.stringContaining(words) });
+  test("a file that the browser cannot open is not sent", async () => {
+    const { event, sent } = await add([], null);
+    expect(event).toMatchObject({ type: "PHOTO_FAILED", message: expect.stringContaining("JPEG, PNG or WebP") });
+    expect(sent).toEqual([]);
+  });
+
+  test.each<[string, Reply[], string]>([
+    ["too many photos", [problem(409, "photo_limit")], "No more photos"],
+    ["no place", [offline], "could not be sent"],
+    ["a refused upload", [place(), new Response(null, { status: 403 })], "could not be sent"],
+    ["a lost connection", [place(), offline], "could not be sent"],
+    ["a refused file", [place(), new Response(), problem(422, "image_has_extra_data")], "could not be sent"],
+  ])("%s: nothing is attached", async (_name, replies, words) => {
+    const { event, sent } = await add(replies);
+    expect(event).toEqual({ type: "PHOTO_FAILED", id: "p1", message: expect.stringContaining(words) });
+    expect(sent).toHaveLength(replies.length);
+  });
+
+  test("a stored photo stays attached when it cannot be read", async () => {
+    const { event } = await add([place(), new Response(), stored(), problem(503, "photo_not_read")]);
+    expect(event).toMatchObject({ type: "PHOTO_FAILED", stored: { id: "s1", name: "leak.jpg" }, message: expect.stringContaining("was added") });
   });
 });
 
@@ -145,6 +166,7 @@ describe("sending the report", () => {
   const review = {
     conversationId: "c1",
     report: { category: "plumbing", room: null, description: "tap", safety: SAFE },
+    photos: [{ id: "s1", name: "leak.jpg" }],
     sameAs: null,
     submit: { clientRequestId: "r1", sending: true },
   } as Review;
@@ -157,7 +179,7 @@ describe("sending the report", () => {
     const result = { safetyInstructions: [], ticket: { id: "t1", severity: "routine", deadlines: [] } };
     const { event, body } = await report(Response.json(result, { status: 201 }), { sameAs: "none" });
     expect(event).toEqual({ type: "REPORTED", result });
-    expect(body).toEqual({ ...review.report, unitId: "u1", conversationId: "c1", clientRequestId: "r1", sameAs: "none" });
+    expect(body).toEqual({ ...review.report, unitId: "u1", conversationId: "c1", clientRequestId: "r1", photoIds: ["s1"], sameAs: "none" });
   });
 
   test("similar tickets become a question", async () => {

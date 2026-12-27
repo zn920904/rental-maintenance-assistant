@@ -1,7 +1,7 @@
 // Failures in the language of the business. HTTP status codes are chosen in src/http.
 
 export class NotFoundError extends Error {
-  constructor(readonly resource: "unit" | "ticket" | "conversation") {
+  constructor(readonly resource: "unit" | "ticket" | "conversation" | "photo") {
     super(`${resource} not found`);
   }
 }
@@ -50,5 +50,11 @@ export class TurnRunningError extends Error {
 export class TurnSupersededError extends Error {
   constructor() {
     super("a newer message was sent; load the conversation again");
+  }
+}
+
+export class StorageUnavailableError extends Error {
+  constructor(reason: string) {
+    super(`photo storage: ${reason}`);
   }
 }

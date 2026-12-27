@@ -3,27 +3,27 @@ import { AiCallError, toAiCallError } from "@/ai/errors";
 import { imageTokens } from "@/ai/image-tokens";
 import { getChatModel } from "@/ai/model";
 import { askAboutPhoto, checkPhoto, PHOTO_PROMPT } from "@/ai/photo";
-import { getConversation } from "@/db/conversations";
-import { appliancesOf, countReadings, findReading, saveReading } from "@/db/photos";
-import { CancelledError, ConversationClosedError } from "@/domain/errors";
+import { appliancesOf, countReadings, findReading, getOpenPhoto, saveReading } from "@/db/photos";
+import { CancelledError } from "@/domain/errors";
+import { MAX_IMAGE_BYTES } from "@/domain/image";
 import { onlyAllow, route } from "@/http/handler";
-import { readPhoto } from "@/http/image";
 import { idFrom } from "@/http/input";
 import { Problem } from "@/http/problem";
+import { photoStore } from "@/storage/store";
 
-type Ctx = RouteContext<"/api/conversations/[conversationId]/photo-readings">;
+type Ctx = RouteContext<"/api/conversations/[conversationId]/photos/[photoId]/reading">;
 
 // Every photo is a paid call.
-const MAX_PHOTOS = 10;
+const MAX_READINGS = 10;
 
-// Reads one photo and proposes a text for the next message. The photo itself is not stored.
+// Reads a stored photo and proposes a text for the next message.
 export const POST = route(async (req, ctx: Ctx, requestId) => {
-  const conversation = await getConversation(idFrom((await ctx.params).conversationId, "conversation"));
-  if (conversation.status !== "open") throw new ConversationClosedError();
-  const photo = await readPhoto(req);
+  const { conversationId, photoId } = await ctx.params;
+  const { conversation, photo } = await getOpenPhoto(idFrom(conversationId, "conversation"), idFrom(photoId, "photo"));
+  const { type, width, height, sha256, storageKey } = photo;
+  if (!sha256) throw new Problem("upload_missing", "complete the upload first");
 
-  const imageHash = createHash("sha256").update(photo.bytes).digest("hex");
-  const { output, usage, reused } = await read().catch((err) => {
+  const { output, usage, reused } = await read(sha256).catch((err) => {
     if (req.signal.aborted) throw new CancelledError();
     const failure = toAiCallError(err);
     if (!(failure instanceof AiCallError)) throw failure;
@@ -33,16 +33,15 @@ export const POST = route(async (req, ctx: Ctx, requestId) => {
     throw new Problem("photo_not_read", "describe the problem in words, or try again later");
   });
 
-  const { width, height, type } = photo;
   return Response.json({
     // Checked again every time, because the registered appliances can change.
     ...checkPhoto(output, { ...conversation, appliances: await appliancesOf(conversation.unitId) }),
-    image: { type, width, height, seenAs: imageTokens(photo) },
+    image: { type, width, height, seenAs: imageTokens({ width, height }) },
     usage,
     reused,
   });
 
-  async function read() {
+  async function read(imageHash: string) {
     const chat = await getChatModel();
     const key = {
       conversationId: conversation.id,
@@ -53,10 +52,13 @@ export const POST = route(async (req, ctx: Ctx, requestId) => {
     // The same photo again, for example after a lost connection: no second call.
     const stored = await findReading(key);
     if (stored) return { output: stored, usage: null, reused: true };
-    if ((await countReadings(conversation.id)) >= MAX_PHOTOS) {
-      throw new Problem("photo_limit", `at most ${MAX_PHOTOS} photos; describe the rest in words`);
+    if ((await countReadings(conversation.id)) >= MAX_READINGS) {
+      throw new Problem("photo_limit", `at most ${MAX_READINGS} photos are read; describe the rest in words`);
     }
-    const { output, usage } = await askAboutPhoto(chat, photo, req.signal);
+    const bytes = await photoStore().read(storageKey, MAX_IMAGE_BYTES);
+    // Only the bytes that were checked
+    if (!bytes || createHash("sha256").update(bytes).digest("hex") !== imageHash) throw new Problem("upload_missing");
+    const { output, usage } = await askAboutPhoto(chat, { bytes, type }, req.signal);
     await saveReading(key, output);
     return { output, usage, reused: false };
   }

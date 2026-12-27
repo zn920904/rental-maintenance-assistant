@@ -1,5 +1,6 @@
 import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { readFileSync } from "node:fs";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { TRIGGERS } from "@/domain/types";
@@ -29,9 +30,21 @@ const answer = (turn: unknown, ...partials: string[]): Handler => () =>
 
 const START = "POST /api/conversations";
 const TURN = "POST /api/conversations/c1/turns/stream";
-const PHOTO = "POST /api/conversations/c1/photo-readings";
+const PHOTOS = "POST /api/conversations/c1/photos";
+const UPLOAD = "PUT https://bucket.test/x";
+const COMPLETE = `${PHOTOS}/s1/complete`;
+const READ = `${PHOTOS}/s1/reading`;
 const LOAD = "GET /api/conversations/c1";
 const SEND = "POST /api/reports";
+
+// A small and clean picture, which the page sends as it is
+const LEAK = new File([readFileSync("tests/fixtures/photos/sink-leak.jpg")], "leak.jpg", { type: "image/jpeg" });
+function preparePhotoRoutes(reading: Handler) {
+  routes[PHOTOS] = [json({ id: "s1", upload: { url: "https://bucket.test/x", method: "PUT", headers: {} } }, 201)];
+  routes[UPLOAD] = [() => new Response()];
+  routes[COMPLETE] = [json({ id: "s1", status: "stored" })];
+  routes[READ] = [reading];
+}
 
 // A server that answers each route with the prepared answers, one after another.
 let routes: Record<string, Handler[]>;
@@ -156,8 +169,8 @@ describe("danger", () => {
   test("a photo of a danger does the same", async () => {
     render(page);
     const user = await answerSafety();
-    routes[PHOTO] = [json({ readable: true, draftText: "Dark marks around an outlet.", emergency: GAS })];
-    await user.upload(await screen.findByLabelText(/Add a photo/), new File(["x"], "a.jpg", { type: "image/jpeg" }));
+    preparePhotoRoutes(json({ readable: true, draftText: "Dark marks around an outlet.", emergency: GAS }));
+    await user.upload(await screen.findByLabelText(/Add a photo/), LEAK);
     expect((await screen.findByRole("alert")).textContent).toContain(ADVICE);
     expect(screen.getByLabelText("What happened?")).toHaveProperty("value", "Dark marks around an outlet.");
   });
@@ -247,12 +260,33 @@ describe("while an answer is on its way", () => {
   test("the text of a photo waits for the tenant", async () => {
     render(page);
     const user = await answerSafety();
-    routes[PHOTO] = [json({ readable: true, draftText: "Water under the sink.", emergency: null })];
+    preparePhotoRoutes(json({ readable: true, draftText: "Water under the sink.", emergency: null }));
     await user.type(await messageBox(), "Look:");
-    await user.upload(screen.getByLabelText(/Add a photo/), new File(["x"], "a.jpg", { type: "image/jpeg" }));
+    await user.upload(screen.getByLabelText(/Add a photo/), LEAK);
     await waitFor(async () => expect(await messageBox()).toHaveProperty("value", "Look:\nWater under the sink."));
     expect(screen.getByRole("status").textContent).toContain("check it before you send it");
     expect(bodiesOf(TURN)).toEqual([]);
+    expect(bodiesOf(UPLOAD)).toHaveLength(1);
+  });
+
+  test("the tenant sees which photos are sent and can remove them", async () => {
+    render(page);
+    const user = await answerSafety();
+    preparePhotoRoutes(problem(503, "photo_not_read"));
+    await user.upload(await screen.findByLabelText(/Add a photo/), LEAK);
+    const list = await screen.findByRole("list", { name: "Photos for the repair team" });
+    expect(list.textContent).toContain("leak.jpg");
+    await user.type(await messageBox(), "The tap drips");
+    routes[TURN] = [answer(DRAFT)];
+    await user.click(button("Send"));
+    await screen.findByText("Check your report");
+    routes[SEND] = [problem(503, "x"), json(REPORTED, 201)];
+    await user.click(button("Send report"));
+    await screen.findByRole("alert");
+    await user.click(button("Remove leak.jpg"));
+    await user.click(button("Send report"));
+    await screen.findByText("Your report was sent");
+    expect(bodiesOf(SEND)).toMatchObject([{ photoIds: ["s1"] }, { photoIds: [] }]);
   });
 
   test("StrictMode does not send anything twice", async () => {

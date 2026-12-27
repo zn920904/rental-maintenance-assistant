@@ -24,6 +24,7 @@ AGENTS.md
 CLAUDE.md
 
 # local state
+.data/
 .DS_Store
 *.log
 *.zip

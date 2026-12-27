@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { and, asc, desc, eq, gte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import { deadlinesFor, type Deadline } from "@/domain/deadlines";
 import {
   NotFoundError,
@@ -12,7 +12,7 @@ import type { Room } from "@/domain/rooms";
 import { triage, type SafetyAnswers, type Triage } from "@/domain/triage";
 import { isMoreSevere, TRIGGERS, type Category, type Jurisdiction } from "@/domain/types";
 import { db, type Tx } from "./client";
-import { conversations, properties, reports, ticketDeadlines, ticketEvents, tickets, units } from "./schema";
+import { conversations, photos, properties, reports, ticketDeadlines, ticketEvents, tickets, units } from "./schema";
 
 type Ticket = typeof tickets.$inferSelect;
 
@@ -20,6 +20,7 @@ export type ReportInput = {
   unitId: string;
   clientRequestId: string;
   conversationId?: string;
+  photoIds?: string[];
   category: Category;
   room?: Room | null;
   description: string;
@@ -74,6 +75,20 @@ export async function submitReport(input: ReportInput, now = new Date()) {
         reportedAt: now,
       })
       .returning({ id: reports.id });
+    if (input.conversationId && input.photoIds?.length) {
+      // A photo that is gone or was not checked is left out. It must not stop the report.
+      await tx
+        .update(photos)
+        .set({ reportId: report.id })
+        .where(
+          and(
+            inArray(photos.id, input.photoIds),
+            eq(photos.conversationId, input.conversationId),
+            eq(photos.status, "stored"),
+            isNull(photos.reportId),
+          ),
+        );
+    }
     return { reportId: report.id, ticketId, created: true };
   });
 }
@@ -87,11 +102,12 @@ async function markReported(tx: Tx, conversationId: string, unitId: string) {
   if (marked.length === 0) throw new NotFoundError("conversation");
 }
 
-function fingerprintOf({ category, room, conversationId, description, safety, sameAs }: ReportInput) {
+function fingerprintOf({ category, room, conversationId, photoIds, description, safety, sameAs }: ReportInput) {
   const parts = [category, description, ...TRIGGERS.map((t) => safety[t]), sameAs ?? null];
   // Added only when present, so the hash of a report without them stays the same.
   if (room) parts.push(room);
   if (conversationId) parts.push(conversationId);
+  if (photoIds?.length) parts.push(...photoIds);
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 }
 
