@@ -10,7 +10,7 @@ type Ctx = RouteContext<"/api/tickets/[ticketId]/visit">;
 export const GET = route(async (_req, { params }: Ctx) => {
   const user = await signedIn();
   const ticketId = idFrom((await params).ticketId, "ticket");
-  await requireTicket(user, ticketId, ["tenant", "manager"]);
+  await requireTicket(user, ticketId, "visit:read");
   return Response.json(await visitOptions(ticketId));
 });
 
@@ -18,7 +18,7 @@ export const GET = route(async (_req, { params }: Ctx) => {
 export const POST = route(async (req, { params }: Ctx) => {
   const user = await signedIn();
   const ticketId = idFrom((await params).ticketId, "ticket");
-  await requireTicket(user, ticketId, ["tenant", "manager"]);
+  await requireTicket(user, ticketId, "visit:book");
   const { holdId } = await readBody(req, VisitBody);
   const { visit, created } = await confirmVisit(ticketId, holdId);
   return Response.json({ visit }, { status: created ? 201 : 200 });

@@ -5,8 +5,10 @@ import {
   AlreadyBookedError,
   CancelledError,
   ConversationClosedError,
+  ForbiddenError,
   HoldExpiredError,
   NotFoundError,
+  NotShareableError,
   PossibleDuplicateError,
   RequestIdReusedError,
   StorageUnavailableError,
@@ -57,6 +59,8 @@ export function problemFor(err: unknown, req: Request, requestId: string): Probl
 function toProblem(err: unknown) {
   if (err instanceof Problem) return err;
   if (err instanceof NotFoundError) return new Problem("not_found", err.message);
+  if (err instanceof ForbiddenError) return new Problem("forbidden", err.message);
+  if (err instanceof NotShareableError) return new Problem("not_shareable", err.message);
   if (err instanceof TicketClosedError) return new Problem("ticket_closed", err.message);
   if (err instanceof ConversationClosedError) return new Problem("conversation_closed", err.message);
   if (err instanceof TurnRunningError) return new Problem("turn_running", err.message);

@@ -6,6 +6,13 @@ export class NotFoundError extends Error {
   }
 }
 
+// Only for somebody who may know that the thing exists
+export class ForbiddenError extends Error {
+  constructor(thing: "ticket" | "conversation") {
+    super(`you can see something of this ${thing}, but not do this with it`);
+  }
+}
+
 export class RequestIdReusedError extends Error {
   constructor() {
     super("this id was already used for different content");
@@ -80,5 +87,11 @@ export class HoldExpiredError extends Error {
 export class AlreadyBookedError extends Error {
   constructor() {
     super("this ticket already has a visit");
+  }
+}
+
+export class NotShareableError extends Error {
+  constructor() {
+    super("a conversation can be shared after its report was sent, and while the ticket is open");
   }
 }

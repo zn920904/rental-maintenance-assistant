@@ -11,7 +11,7 @@ type Ctx = RouteContext<"/api/tickets/[ticketId]/visit/calendar">;
 export const GET = route(async (_req, { params }: Ctx) => {
   const user = await signedIn();
   const ticketId = idFrom((await params).ticketId, "ticket");
-  await requireTicket(user, ticketId, ["tenant", "manager"]);
+  await requireTicket(user, ticketId, "visit:read");
   const visit = await visitForCalendar(ticketId);
   return new Response(calendarFile(visit), {
     headers: {

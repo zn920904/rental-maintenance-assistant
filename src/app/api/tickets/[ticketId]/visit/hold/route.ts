@@ -10,7 +10,7 @@ type Ctx = RouteContext<"/api/tickets/[ticketId]/visit/hold">;
 export const PUT = route(async (req, { params }: Ctx) => {
   const user = await signedIn();
   const ticketId = idFrom((await params).ticketId, "ticket");
-  await requireTicket(user, ticketId, ["tenant", "manager"]);
+  await requireTicket(user, ticketId, "visit:book");
   const { startsAt } = await readBody(req, HoldBody);
   return Response.json({ hold: await holdVisit(ticketId, startsAt) });
 });

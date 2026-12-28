@@ -258,7 +258,7 @@ describe("photos of a report", () => {
   test("staff only", async () => {
     const { ticketId } = await submitReport(reportFor(await newUnit()));
     const res = await ticketPhotos(new Request("http://test.local"), { params: Promise.resolve({ ticketId }) });
-    expect(await codeOf(res)).toEqual([404, "not_found"]); // the tenant of this home
+    expect(await codeOf(res)).toEqual([403, "forbidden"]); // the tenant of this home
     expect((await listed(ticketId)).status).toBe(200);
   });
 

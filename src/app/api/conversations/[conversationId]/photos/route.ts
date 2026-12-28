@@ -16,7 +16,7 @@ const MAX_PHOTOS = 20;
 export const POST = route(async (req, ctx: Ctx) => {
   const user = await signedIn();
   const conversationId = idFrom((await ctx.params).conversationId, "conversation");
-  await requireConversation(user, conversationId);
+  await requireConversation(user, conversationId, "conversation:write");
   const { id, status } = await getConversation(conversationId);
   if (status !== "open") throw new ConversationClosedError();
   const body = await readBody(req, PhotoBody);

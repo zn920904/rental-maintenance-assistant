@@ -16,7 +16,7 @@ export const POST = route(async (_req, ctx: Ctx) => {
   const user = await signedIn();
   const { conversationId, photoId } = await ctx.params;
   const id = idFrom(conversationId, "conversation");
-  await requireConversation(user, id);
+  await requireConversation(user, id, "conversation:write");
   const { photo } = await getOpenPhoto(id, idFrom(photoId, "photo"));
   const answer = () => Response.json({ id: photo.id, status: "stored" });
   if (photo.status === "stored") return answer();

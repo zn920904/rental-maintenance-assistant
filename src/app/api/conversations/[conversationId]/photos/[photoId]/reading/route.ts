@@ -23,7 +23,7 @@ export const POST = route(async (req, ctx: Ctx, requestId) => {
   const user = await signedIn();
   const { conversationId, photoId } = await ctx.params;
   const id = idFrom(conversationId, "conversation");
-  await requireConversation(user, id);
+  await requireConversation(user, id, "conversation:write");
   const { conversation, photo } = await getOpenPhoto(id, idFrom(photoId, "photo"));
   const { type, width, height, sha256, storageKey } = photo;
   if (!sha256) throw new Problem("upload_missing", "complete the upload first");

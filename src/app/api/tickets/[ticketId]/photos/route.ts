@@ -11,7 +11,7 @@ type Ctx = RouteContext<"/api/tickets/[ticketId]/photos">;
 export const GET = route(async (_req, { params }: Ctx) => {
   const user = await signedIn();
   const ticketId = idFrom((await params).ticketId, "ticket");
-  await requireTicket(user, ticketId, ["manager", "vendor"]);
+  await requireTicket(user, ticketId, "ticket:photos");
   const photos = await photosOfTicket(ticketId);
   const views = photos.map(async ({ storageKey, ...photo }) => ({ ...photo, url: await photoStore().viewLink(storageKey) }));
   return Response.json({ photos: await Promise.all(views) });

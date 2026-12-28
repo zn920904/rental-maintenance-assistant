@@ -2,9 +2,9 @@
 
 | Part | Status |
 |---|---|
-| Emergency rules, deadlines, duplicate handling, ticket history, AI intake with stored conversations, photos, ticket briefs, report page, booking a visit, sign-in and access control, links from the resident portal | Implemented |
+| Emergency rules, deadlines, duplicate handling, ticket history, AI intake with stored conversations, photos, ticket briefs, report page, booking a visit, sign-in and access control, links from the resident portal, sharing a conversation | Implemented |
 | Cost responsibility | Planned |
-| Calendars of real vendors, notifications and escalation, pages for managers and vendors, Salesforce | Planned |
+| Calendars of real vendors, notifications and escalation, pages for vendors, Salesforce | Planned |
 
 ## Reports and tickets
 
@@ -323,20 +323,46 @@ Known limits: whoever has the secret of the portal can open the app as any tenan
 
 ## Who can see what
 
-Built so far: tenants reach their home and its tickets, but read only their own words. Managers reach the tickets of their properties. Vendors reach photos and brief of a ticket while a visit is booked with their company. The table is the goal.
+How somebody is tied to a thing is looked up in the database for every request. What the tie allows is one table in `src/auth/policy.ts`, and every route names its action:
 
+| Tie | Allows |
+|---|---|
+| Household: tenants of the home | Read the ticket (only their own words), see and book the visit |
+| Manager of the property | Everything about the ticket |
+| Vendor with a booked visit, while the ticket is open | Photos and brief |
+| Author of a conversation | Read, write and share it |
+| Reader: a manager of the property whom the author lets read it | Read it |
+
+Without a tie the answer is 404, so it never confirms that something exists. With a tie it is 403 for what is not allowed: this person knows the ticket already, and "not found" would only confuse them.
+
+A tenant can let the managers read the conversation behind a report:
+
+| Decision | Reason |
+|---|---|
+| The tenant decides, not the manager | People write to an assistant differently than to their landlord. The report alone is enough for the repair |
+| One conversation, only to read, for three days | The smallest permission that helps, and it covers a weekend |
+| It is a row that is checked with every request, not a part of the session | A session cookie cannot be taken back |
+| It also ends when the ticket is closed, when the tenant moves out and when the manager loses the property | These facts are in our own database, so nobody has to remember to end it |
+| Every time it is opened is written down first, with who and under which permission. If that fails, nothing is shown | Otherwise nobody could say who read what |
+| The author sees how often it was opened and when, but no names | Enough to notice something odd. The office can look up who it was |
+| A manager gets who said what and when, without ids, drafts or model names | The rest is only needed to continue the conversation |
+
+Known limits: the log has no page of its own and is never cleaned up. The app can change it, because it connects to the database as the owner of the tables. A manager can copy what they read.
+
+Built so far for the table below: work orders, photos and briefs. The rest is the goal.
 
 | Data | Tenant | Manager | Vendor |
 |---|---|---|---|
 | Work orders | Own unit | Managed properties | Assigned jobs only |
 | Tenant contact details | Own | Yes | Masked relay, while the job is active |
 | Unit address and access notes | Own | Yes | While the job is active |
-| Photos | Own | Yes | Photos attached to the job |
+| Conversation with the assistant | Own | While the tenant allows it | No |
+| Photos | Own | Yes | Photos attached to the job, while it is active |
 | Cost decision | Final result and reason | Full evidence | No |
 | Vendor price | No | Yes | Own |
 | Internal notes | No | Yes | No |
 
-Queries are scoped by role in one data-access layer, and responses are built from an allow-list per role. A record outside the caller's scope returns 404, so its existence is not revealed.
+Queries are scoped by role in one data-access layer, and responses are built from an allow-list per role.
 
 ## Photo privacy
 

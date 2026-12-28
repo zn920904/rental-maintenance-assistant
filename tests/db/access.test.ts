@@ -14,7 +14,7 @@ import SignInPage from "@/app/sign-in/page";
 import type { User } from "@/auth/identity";
 import { homesOf } from "@/db/access";
 import { db } from "@/db/client";
-import { conversations, memberships, vendors, visits } from "@/db/schema";
+import { conversations, memberships, tickets, vendors, visits } from "@/db/schema";
 import { submitReport } from "@/db/tickets";
 import { announcePhoto, completePhoto, createWith, readStored, show, startConversation, takeTurn } from "./conversations";
 import { newUnit, reportFor, SAFE } from "./homes";
@@ -47,6 +47,30 @@ describe("without a sign-in", () => {
     );
     expect(statuses).toContain(401);
     expect(statuses.filter((status) => status !== 401 && status !== 405)).toEqual([]);
+  });
+});
+
+// Every route about one ticket or one conversation, with real ids of somebody else. A new route that
+// only asks for a sign-in fails here.
+describe("the door of a stranger", () => {
+  const files = readdirSync("src/app/api", { recursive: true, encoding: "utf8" }).filter((f) => /\[(ticket|conversation)Id\].*route\.ts$/.test(f));
+  test("the list of routes is not empty", () => expect(files.length).toBeGreaterThan(11));
+
+  test.each(files)("%s answers 404", async (file) => {
+    const unitId = await newUnit();
+    const conversationId = await startConversation(unitId);
+    const { ticketId } = await submitReport(reportFor(unitId, { conversationId }));
+    const [thing] = /ticket|conversation/.exec(file)!;
+    const methods = (await import(resolve("src/app/api", file))) as Record<string, (req: Request, ctx: unknown) => Promise<Response>>;
+    const params = Promise.resolve({ conversationId, photoId: randomUUID(), ticketId });
+    for (const user of [STRANGER, VENDOR, NOBODY_YET, { ...MANAGER, id: "staff:other" }]) {
+      signInAs(user);
+      const answers = await Promise.all(
+        ["GET", "POST", "PUT", "PATCH", "DELETE"].map(async (method) => (await methods[method](new Request("http://test.local", { method }), { params })).json()),
+      );
+      const details = answers.filter(({ status }) => status !== 405).map(({ status, detail }) => `${status} ${detail}`);
+      expect(new Set(details)).toEqual(new Set([`404 ${thing} not found`]));
+    }
   });
 });
 
@@ -160,8 +184,9 @@ describe("a ticket", () => {
     const window = { startsAt: new Date("2027-01-04T16:00:00Z"), endsAt: new Date("2027-01-04T20:00:00Z"), vendorId: vendor.id, ticketId: id };
     await db().insert(visits).values({ ...window, expiresAt: new Date(Date.now() + 60_000) });
     expect(await table(VENDOR)).toEqual(nothing); // held is not booked
-    const visitor = { ...nothing, photos: 200, brief: 200 };
-    const household = { ...nothing, read: 200, times: 200, hold: 409, book: 409 };
+    // Who knows the ticket hears "not allowed", and everybody else "not found".
+    const visitor = { read: 403, times: 403, hold: 403, book: 403, calendar: 403, photos: 200, brief: 200, close: 403 };
+    const household = { read: 200, times: 200, hold: 409, book: 409, calendar: 404, photos: 403, brief: 403, close: 403 };
     expect(await table(TENANT)).toEqual(household);
     expect(await table(MANAGER)).toEqual({ ...household, photos: 200, brief: 200, close: 422 });
 
@@ -172,6 +197,9 @@ describe("a ticket", () => {
     signInAs(VENDOR);
     expect((await call(getPhotos, other)()).status).toBe(404);
     expect((await table(ROOMMATE)).calendar).toBe(200);
+    // A finished job is closed for the company too, although the visit stays as history.
+    await db().update(tickets).set({ status: "resolved", closedAt: new Date() }).where(eq(tickets.id, id));
+    expect(await table(VENDOR)).toEqual(nothing);
   });
 
   test("tenants read their own words, a manager reads all, and nobody reads ids of people", async () => {

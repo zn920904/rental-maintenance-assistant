@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, type Dispatch } from "react";
 import { ProblemText } from "@/browser/problem-text";
+import { formatTime } from "@/domain/format-time";
 import { ROOMS } from "@/domain/rooms";
 import { CATEGORIES, TRIGGERS, type Category, type Trigger } from "@/domain/types";
 import { VisitPicker } from "@/visit/visit-picker";
@@ -347,6 +348,9 @@ function Done({ result, dispatch, timeZone }: { result: Reported; timeZone: stri
       </dl>
       {/* An emergency does not wait for a time that suits. */}
       {ticket.severity !== "emergency" && <VisitPicker ticketId={ticket.id} timeZone={timeZone} />}
+      <p>
+        <a href={`/tickets/${ticket.id}`}>See this repair, and who can read the conversation</a>
+      </p>
       <button type="button" onClick={() => dispatch({ type: "RESET" })}>
         Report another problem
       </button>
@@ -357,5 +361,3 @@ function Done({ result, dispatch, timeZone }: { result: Reported; timeZone: stri
 // In the time zone of the home, not of the phone.
 const formatDate = (iso: string, timeZone: string) =>
   new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone }).format(new Date(iso));
-const formatTime = (iso: string, timeZone: string) =>
-  new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone }).format(new Date(iso));

@@ -17,6 +17,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { IntakeResult } from "@/ai/intake";
 import type { BriefOutput, PhotoOutput } from "@/ai/output";
+import type { ConversationAction } from "@/auth/policy";
 import type { ImageType } from "@/domain/image";
 import { ROOMS } from "@/domain/rooms";
 import type { SafetyAnswers } from "@/domain/triage";
@@ -149,6 +150,29 @@ export const conversations = pgTable("conversations", {
   leaseUntil: instant("lease_until"),
   createdAt: instant("created_at").notNull().defaultNow(),
 });
+
+// The author lets the managers of the property read a conversation until a certain time.
+export const conversationShares = pgTable("conversation_shares", {
+  conversationId: uuid("conversation_id")
+    .primaryKey()
+    .references(() => conversations.id, { onDelete: "cascade" }),
+  expiresAt: instant("expires_at").notNull(),
+});
+
+// Who read a conversation of somebody else, and until when that was allowed. Append-only, and
+// without a foreign key, so it outlives the conversation.
+export const accessLog = pgTable(
+  "access_log",
+  {
+    id: id(),
+    userId: text("user_id").notNull(),
+    action: text("action").$type<ConversationAction>().notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    sharedUntil: instant("shared_until").notNull(),
+    occurredAt: instant("occurred_at").notNull().defaultNow(),
+  },
+  (table) => [index("access_log_conversation_idx").on(table.conversationId, table.occurredAt)],
+);
 
 // What the tenant wrote and what the tenant saw, not what the model exchanged with its tools.
 export const conversationMessages = pgTable(

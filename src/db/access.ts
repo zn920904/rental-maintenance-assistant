@@ -1,13 +1,15 @@
 import "server-only";
-import { and, eq, exists, sql, type SQL } from "drizzle-orm";
+import { and, eq, exists, gt, sql, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { Role, User } from "@/auth/identity";
-import { NotFoundError } from "@/domain/errors";
+import { decide, type Action, type ConversationAction, type TicketAction, type Tie } from "@/auth/policy";
+import { ForbiddenError, NotFoundError } from "@/domain/errors";
 import { db } from "./client";
-import { conversations, memberships, properties, tickets, units, visits } from "./schema";
+import { accessLog, conversations, conversationShares, memberships, properties, reports, tickets, units, visits } from "./schema";
 
-// Who may see what. The role comes from the identity provider, the homes, properties and companies
-// come from this database and are looked up for every request, so moving out counts at once.
-// Everything else is "not found": "forbidden" would confirm that it exists.
+// How somebody is tied to a thing. The role comes from the identity provider, the homes, properties
+// and companies come from this database and are looked up for every request, so moving out counts at
+// once. What a tie allows is in src/auth/policy.ts.
 
 const member = (user: User, where: SQL) =>
   exists(
@@ -24,44 +26,85 @@ export async function requireHome(user: User, unitId: string) {
 }
 
 // A conversation belongs to the person who wrote it, not to the home. Roommates have their own.
-export async function requireConversation(user: User, conversationId: string) {
-  const [conversation] = await db()
-    .select({ id: conversations.id })
-    .from(conversations)
-    .where(
-      and(
-        eq(conversations.id, conversationId),
-        eq(conversations.userId, user.id),
-        member(user, eq(memberships.unitId, conversations.unitId)),
-      ),
-    );
-  if (user.role !== "tenant" || !conversation) throw new NotFoundError("conversation");
+// A manager can read it only while the author allows it, and every time is written down.
+export async function requireConversation(user: User, conversationId: string, action: ConversationAction) {
+  const of = (tie: SQL | undefined) =>
+    db()
+      .select({ sharedUntil: conversationShares.expiresAt })
+      .from(conversations)
+      .leftJoin(conversationShares, eq(conversationShares.conversationId, conversations.id))
+      .where(and(eq(conversations.id, conversationId), tie));
+  if (user.role === "tenant") {
+    const [own] = await of(writtenBy(user));
+    return { tie: enforce(own ? "author" : null, action, "conversation"), sharedUntil: null };
+  }
+  const [shared] = user.role === "manager" ? await of(readableBy(user)) : [];
+  enforce(shared ? "reader" : null, action, "conversation");
+  // Before the first word is read. If this fails, nothing is shown.
+  const sharedUntil = shared.sharedUntil!;
+  await db().insert(accessLog).values({ userId: user.id, action, conversationId, sharedUntil });
+  return { tie: "reader" as const, sharedUntil };
 }
 
-// Tenants see the tickets of their home, managers those of their properties, and vendors the
-// jobs they are booked for.
-export async function requireTicket(user: User, ticketId: string, allowed: readonly Role[]) {
-  const [ticket] =
-    user.role && allowed.includes(user.role)
-      ? await db()
-          .select({ id: tickets.id })
-          .from(tickets)
-          .innerJoin(units, eq(units.id, tickets.unitId))
-          .where(and(eq(tickets.id, ticketId), SCOPES[user.role](user)))
-      : [];
-  if (!ticket) throw new NotFoundError("ticket");
-}
+export const writtenBy = (user: User) =>
+  and(eq(conversations.userId, user.id), member(user, eq(memberships.unitId, conversations.unitId)));
 
-const SCOPES: Record<Role, (user: User) => SQL> = {
-  tenant: (user) => member(user, eq(memberships.unitId, tickets.unitId)),
-  manager: (user) => member(user, eq(memberships.propertyId, units.propertyId)),
-  vendor: (user) =>
+// Checked with every request, so it ends at once: with its time, when the author takes it back or
+// moves out, when the ticket is closed, or when the manager loses the property.
+const author = alias(memberships, "author");
+export const readableBy = (user: User) =>
+  and(
+    gt(conversationShares.expiresAt, sql`now()`),
     exists(
       db()
         .select({ one: sql`1` })
-        .from(visits)
-        .innerJoin(memberships, eq(memberships.vendorId, visits.vendorId))
-        .where(and(eq(visits.ticketId, tickets.id), eq(visits.status, "booked"), eq(memberships.userId, user.id))),
+        .from(author)
+        .where(and(eq(author.userId, conversations.userId), eq(author.unitId, conversations.unitId))),
+    ),
+    exists(
+      db()
+        .select({ one: sql`1` })
+        .from(reports)
+        .innerJoin(tickets, eq(tickets.id, reports.ticketId))
+        .innerJoin(units, eq(units.id, tickets.unitId))
+        .where(and(eq(reports.conversationId, conversations.id), eq(tickets.status, "open"), SCOPES.manager(user))),
+    ),
+  );
+
+export async function requireTicket(user: User, ticketId: string, action: TicketAction) {
+  const [ticket] = user.role
+    ? await db()
+        .select({ id: tickets.id })
+        .from(tickets)
+        .innerJoin(units, eq(units.id, tickets.unitId))
+        .where(and(eq(tickets.id, ticketId), SCOPES[user.role](user)))
+    : [];
+  const tie = user.role === "tenant" ? "household" : user.role;
+  return enforce(ticket ? tie : null, action, "ticket");
+}
+
+function enforce(tie: Tie | null, action: Action, thing: "ticket" | "conversation") {
+  const decision = decide(tie, action);
+  if (decision === "hidden") throw new NotFoundError(thing);
+  if (decision === "forbidden") throw new ForbiddenError(thing);
+  return tie!;
+}
+
+// Tenants are tied to the tickets of their home, managers to those of their properties, and vendors
+// to the jobs they are booked for, until the ticket is closed.
+export const SCOPES: Record<Role, (user: User) => SQL | undefined> = {
+  tenant: (user) => member(user, eq(memberships.unitId, tickets.unitId)),
+  manager: (user) => member(user, eq(memberships.propertyId, units.propertyId)),
+  vendor: (user) =>
+    and(
+      eq(tickets.status, "open"),
+      exists(
+        db()
+          .select({ one: sql`1` })
+          .from(visits)
+          .innerJoin(memberships, eq(memberships.vendorId, visits.vendorId))
+          .where(and(eq(visits.ticketId, tickets.id), eq(visits.status, "booked"), eq(memberships.userId, user.id))),
+      ),
     ),
 };
 

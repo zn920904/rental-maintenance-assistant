@@ -58,7 +58,7 @@ test("the account decides which brief it is", async () => {
   const { ticketId } = await newTicket();
   expect((await (await brief(ticketId, "?audience=vendor")).json()).audience).toBe("manager");
   signInAs(TENANT);
-  expect((await brief(ticketId)).status).toBe(404);
+  expect((await brief(ticketId)).status).toBe(403); // they know the ticket, but a brief is for staff
   signInAs(MANAGER);
   expect((await brief(randomUUID())).status).toBe(404);
 });

@@ -2,13 +2,14 @@
 
 A service that turns a tenant's repair request into one ticket with a severity, a deadline and a history.
 
-**Status: early development.** The reporting API, the AI intake, photo readings, the ticket briefs and the report page for tenants work, but the AI parts have so far been tested only with a mock model and a fake Bedrock server. Tenants, managers and vendors sign in, so far only with an identity provider for development. The vendors and their calendar are demo data. Cost responsibility, notifications and the pages for managers and vendors are not built yet.
+**Status: early development.** The reporting API, the AI intake, photo readings, the ticket briefs and the report page for tenants work, but the AI parts have so far been tested only with a mock model and a fake Bedrock server. Tenants, managers and vendors sign in, so far only with an identity provider for development. The vendors and their calendar are demo data. Managers have a list of open repairs and a page for each. Cost responsibility, notifications and the pages for vendors are not built yet.
 
 ## What works today
 
-- **Everybody sees only what is theirs.** Tenants reach their home, managers their properties and vendors the jobs they are booked for. Anything else is "not found". A test calls every API route without a sign-in, so a new one cannot be forgotten.
+- **Everybody sees only what is theirs.** Tenants reach their home, managers their properties and vendors the jobs they are booked for. What each of them may do is one [table](tests/unit/policy.test.ts). Tests call every API route without a sign-in and as a stranger, so a new one cannot be forgotten.
 - **A link never says who somebody is.** The resident portal can open the app for a tenant it has signed in. Its server gets a link with a random token that works once, for two minutes, and only after a click next to the tenant's name.
 - **Roommates share tickets, not words.** A conversation belongs to the person who wrote it.
+- **A manager reads a conversation only if the tenant allows it.** Only that one, only to read, and for three days at most. The tenant can end it at any time, and every time it is opened is written down and shown to the tenant.
 - **Emergencies are decided by rules, not by a model.** Five safety questions and keywords detect gas, fire and electrical danger, flooding, missing heat in the heating season and a door that does not lock.
 - **The model proposes, the rules decide.** The model turns a conversation into a question, a draft report or an emergency. It can raise an emergency but cannot set severity, deadlines or cost.
 - **Reporting never depends on the model.** If the model is slow, down or gives an invalid answer, the tenant gets the plain form.
@@ -50,7 +51,7 @@ Open <http://localhost:3001> and choose "I am a tenant". In development, signing
 | Ada, Cleo | Roommates in Magnolia Court, unit 7 (Alabama) |
 | Bo | Tenant of Bayview Flats, unit 2B (California) |
 | Maya, Omar | Managers of Magnolia Court and of Bayview Flats |
-| Vic | Plumber. Sees a ticket after a visit is booked with his company |
+| Vic | Plumber. Sees photos and brief of a ticket while it is open and a visit is booked with his company |
 | Nia | Staff without a role |
 
 Or use the API directly. `dev:sign-in` prints the session cookie of one of them:
@@ -85,7 +86,7 @@ The answers come from a mock model and start with `[mock]`. To use Claude on Ama
 
 ## API
 
-Every route except the first two and the last two needs a sign-in and answers 401 without one. For something that belongs to somebody else the answer is 404.
+Every route except the first two and the last two needs a sign-in and answers 401 without one. For something that belongs to somebody else the answer is 404. For something that you know but may not do, it is 403.
 
 | Method and path | Does | Answers |
 |---|---|---|
@@ -93,22 +94,26 @@ Every route except the first two and the last two needs a sign-in and answers 40
 | `POST /api/handoff` | The server of the portal gets a link for one tenant. HTTP Basic, user `portal` | 201, 401, 404, 422 |
 | `GET /report/:unitId` | The report page for tenants (HTML) | 200, 404 |
 | `POST /api/conversations` | Starts a conversation about one problem. Returns safety advice if an answer means danger | 201 |
-| `GET /api/conversations/:id` | The conversation as the tenant saw it | 200 |
+| `GET /tickets/:id` | One repair, for tenants of the home and managers. The author of a conversation shares it here (HTML) | 200, 404 |
+| `GET /conversations/:id` | A conversation to read, for its author and for managers who are allowed to (HTML) | 200, 404 |
+| `GET /api/conversations/:id` | The conversation as the tenant saw it. A manager gets only who said what and when | 200 |
+| `PUT /api/conversations/:id/share` | The author lets the managers read it for three days | 200, 403, 409 not reported or closed |
+| `DELETE /api/conversations/:id/share` | Ends that at once | 204, 403 |
 | `POST /api/conversations/:id/turns` | Stores a message and answers it with a `question`, `draft`, `emergency` or `form` | 200, 409 busy, superseded or closed |
 | `POST /api/conversations/:id/turns/stream` | The same answer as Server-Sent Events: `partial` text, sometimes `reset`, then `final` | 200 |
 | `POST /api/conversations/:id/photos` | Announces a photo and returns a link for exactly one upload | 201, 409, 422 |
 | `PUT` to the upload link | The photo goes straight to the storage | 200, 403, 412 |
 | `POST /api/conversations/:id/photos/:photoId/complete` | Checks what arrived. Only then does the photo count | 200, 409, 415, 422, 503 |
 | `POST /api/conversations/:id/photos/:photoId/reading` | Reads the photo and proposes a text for the next message | 200, 409, 422, 503 |
-| `GET /api/tickets/:id/photos` | The photos of a ticket, with links for five minutes. Managers, and vendors with a booked visit | 200 |
+| `GET /api/tickets/:id/photos` | The photos of a ticket, with links for five minutes. Managers, and vendors with a booked visit while the ticket is open | 200, 403 |
 | `POST /api/reports` | Reports a problem | 201 stored, 200 retry, 409 possible duplicate |
-| `GET /api/tickets/:id` | Ticket with deadlines, reports and history. Tenants read only their own words | 200 |
+| `GET /api/tickets/:id` | Ticket with deadlines, reports and history. Tenants read only their own words. Names the conversations that the caller may read | 200, 403 |
 | `GET /api/tickets/:id/visit` | The booked visit, or the times to choose from | 200 |
 | `PUT /api/tickets/:id/visit/hold` | Holds one time for five minutes. Another one replaces it | 200, 409 taken, not on offer, already booked or closed |
 | `POST /api/tickets/:id/visit` | Books the time that is held | 201 booked, 200 retry, 409 hold ended, already booked or closed |
 | `GET /api/tickets/:id/visit/calendar` | The visit as a calendar file | 200, 404 |
 | `GET /api/tickets/:id/brief` | Facts and a summary of all reports. The account decides whether it is the brief for a manager or for a vendor | 200 |
-| `PATCH /api/tickets/:id` | A manager closes a ticket as `resolved` or `cancelled` | 200, 409 already closed |
+| `PATCH /api/tickets/:id` | A manager closes a ticket as `resolved` or `cancelled` | 200, 403, 409 already closed |
 | `GET /api/health` | Is the process alive? | 200 |
 | `GET /api/status` | Can it reach the database? | 200, 503 |
 
