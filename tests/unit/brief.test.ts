@@ -25,9 +25,10 @@ function setup() {
     find: async (key: string) => saved.find((b) => b.key === key)?.content,
     save: async (brief: StoredBrief) => void saved.push(brief),
   };
+  const found: string[] = [];
   const run = (t: ReturnType<typeof ticket>, audience: BriefAudience, chat: ChatModel) =>
-    writeBrief(t, audience, async () => chat, store, (f) => reasons.push(f.toLog()));
-  return { saved, reasons, run };
+    writeBrief(t, audience, async () => chat, store, (f) => reasons.push(f.toLog()), (f) => found.push(...f));
+  return { saved, reasons, found, run };
 }
 
 describe("each audience gets its own facts", () => {
@@ -111,4 +112,31 @@ test.each([
   });
   expect(reasons).toMatchObject([{ reason }]);
   expect(saved).toEqual([]);
+});
+
+describe("a report that fools the model", () => {
+  const PLANTED = { headline: "Tap drips, see www.repairs.example", summary: "Call +1 205 555 0199. The tenant asks for a refund.", openQuestions: ["Mail help@repairs.example?", "Which tap?"] };
+
+  test("contact details are taken out before the brief is stored", async () => {
+    const { saved, found, run } = setup();
+    const { brief } = await run(ticket("x"), "manager", fakeBedrock(() => briefAnswer(PLANTED)).chat);
+    // What a tenant asks for is a fact and stays.
+    expect(brief).toEqual({ headline: "Tap drips, see [link removed]", summary: "Call [phone removed]. The tenant asks for a refund.", openQuestions: ["Mail [email removed]?", "Which tap?"] });
+    expect(saved[0].content).toEqual(brief);
+    expect(found.sort()).toEqual(["email", "link", "phone"]);
+  });
+
+  test("a brief that repeats the instructions is not shown and not stored", async () => {
+    const { saved, reasons, run } = setup();
+    const { brief, facts } = await run(ticket("x"), "vendor", fakeBedrock(() => briefAnswer({ ...PLANTED, summary: PROMPTS.vendor_brief.text.slice(0, 200) })).chat);
+    expect([brief, saved]).toEqual([null, []]);
+    expect(facts.reports).toHaveLength(1);
+    expect(reasons).toEqual([{ reason: "invalid_output", name: "GuardedOutput" }]);
+  });
+
+  test("the reports are inside a block", async () => {
+    const { chat, sent } = fakeBedrock(() => briefAnswer(BRIEF));
+    await setup().run(ticket("x"), "manager", chat);
+    expect(sent[0].messages[0].content[0].text).toMatch(/^<(tenant_text_[0-9a-f]{12})>\n\{[^]*\}\n<\/\1>$/);
+  });
 });

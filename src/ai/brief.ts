@@ -5,9 +5,11 @@ import type { Room } from "@/domain/rooms";
 import type { BriefAudience, Category, Severity, Trigger } from "@/domain/types";
 import { ask } from "./ask";
 import { AiCallError, toAiCallError } from "./errors";
+import { guardText, type Finding } from "./guard";
 import type { ChatModel } from "./model";
 import { BriefOutput } from "./output";
 import { PROMPTS } from "./prompts/compose";
+import { tenantBlocks } from "./untrusted";
 
 type Ticket = {
   id: string;
@@ -51,6 +53,18 @@ export function factsFor(audience: BriefAudience, ticket: Ticket) {
   };
 }
 
+// A tenant's report can hold instructions for the model, and other people read the result. The facts
+// next to the brief still have every word.
+function guardBrief({ headline, summary, openQuestions }: BriefOutput) {
+  const guard = (text: string) => guardText(text, { strict: false });
+  const [first, second, ...questions] = [headline, summary, ...openQuestions].map(guard);
+  if (first.text === null || second.text === null) throw new AiCallError("invalid_output", { name: "GuardedOutput" });
+  return {
+    brief: { headline: first.text, summary: second.text, openQuestions: questions.flatMap(({ text }) => text ?? []) },
+    findings: [...new Set([first, second, ...questions].flatMap((part) => part.findings))],
+  };
+}
+
 // A summary for a manager or a vendor. Without the model, the facts alone are the answer.
 export async function writeBrief(
   ticket: Ticket,
@@ -58,6 +72,7 @@ export async function writeBrief(
   getChat: () => Promise<ChatModel>,
   store: BriefStore,
   onAiFailure: (err: AiCallError) => void,
+  onGuard?: (findings: Finding[]) => void,
 ) {
   const prompt = PROMPTS[`${audience}_brief`];
   const facts = factsFor(audience, ticket);
@@ -72,12 +87,14 @@ export async function writeBrief(
     const stored = await store.find(key);
     if (stored) return { ...known, brief: stored, modelId: chat.modelId, reused: true };
 
-    const { output } = await ask(chat, {
+    const { output: written } = await ask(chat, {
       prompt,
-      messages: [{ role: "user", content: question }],
+      messages: [{ role: "user", content: tenantBlocks()(question) }],
       schema: BriefOutput,
       maxOutputTokens: 700,
     });
+    const { brief: output, findings } = guardBrief(written);
+    if (findings.length > 0) onGuard?.(findings);
     await store.save({
       key,
       ticketId: ticket.id,

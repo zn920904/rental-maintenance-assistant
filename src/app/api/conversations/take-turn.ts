@@ -2,6 +2,7 @@ import type { AiCallError } from "@/ai/errors";
 import { isEmergency, runIntake, spokenText, type IntakeMessage, type IntakeResult } from "@/ai/intake";
 import { getChatModel } from "@/ai/model";
 import type { FindTickets } from "@/ai/tools";
+import { noteSuspicions } from "@/ai/untrusted";
 import { env } from "@/config/env";
 import {
   addTenantMessage,
@@ -50,6 +51,7 @@ export async function startTurn(conversationId: string, sent: NewMessage, reques
   if (!lease) throw new TurnRunningError();
   try {
     const question = await addTenantMessage(conversationId, sent.clientMessageId, sent.text);
+    noteSuspicions(requestId, sent.text);
     return (live: Live) => answer(question, live).finally(() => releaseLease(conversationId, lease));
   } catch (err) {
     await releaseLease(conversationId, lease);
@@ -70,6 +72,7 @@ export async function startTurn(conversationId: string, sent: NewMessage, reques
       findTickets: searchFor(unitId, requestId),
       onAiFailure: (failure: AiCallError) =>
         console.warn(`[${requestId}] intake continues without the model:`, failure.toLog()),
+      onGuard: (findings) => console.warn(`[${requestId}] guard: ${findings.join(", ")}`),
     });
     const text = spokenText(result.turn);
     const saved = await saveAnswer({ question, result, text }, urgent ? null : lease);

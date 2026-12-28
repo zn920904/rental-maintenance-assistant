@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, describe, expect, test, vi } from "vitest";
 import { DELETE, PUT } from "@/app/api/conversations/[conversationId]/share/route";
@@ -192,7 +193,10 @@ describe("the pages", () => {
     if (typeof element.type === "function" && element.type.constructor.name === "AsyncFunction") {
       return resolved(await (element.type as (props: unknown) => Promise<unknown>)(element.props));
     }
-    return "children" in element.props ? { ...element, props: { ...element.props, children: await resolved(element.props.children) } } : element;
+    if (!("children" in element.props)) return element;
+    const children = await resolved(element.props.children);
+    // Spread, because React wants keys in a list that it did not make itself.
+    return createElement(element.type as string, { ...element.props, key: element.key }, ...(Array.isArray(children) ? children : [children]));
   }
   const ticketPage = (ticketId: string) => TicketPage({ params: Promise.resolve({ ticketId }), searchParams: none });
   const conversationPage = (conversationId: string) => ConversationPage({ params: Promise.resolve({ conversationId }), searchParams: none });

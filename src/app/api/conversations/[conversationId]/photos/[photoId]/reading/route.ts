@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { AiCallError, toAiCallError } from "@/ai/errors";
 import { imageTokens } from "@/ai/image-tokens";
 import { getChatModel } from "@/ai/model";
-import { askAboutPhoto, checkPhoto, PHOTO_PROMPT } from "@/ai/photo";
+import { askAboutPhoto, checkPhoto, droppedFrom, PHOTO_PROMPT } from "@/ai/photo";
 import { appliancesOf, countReadings, findReading, getOpenPhoto, saveReading } from "@/db/photos";
 import { CancelledError } from "@/domain/errors";
 import { MAX_IMAGE_BYTES } from "@/domain/image";
@@ -38,6 +38,8 @@ export const POST = route(async (req, ctx: Ctx, requestId) => {
     throw new Problem("photo_not_read", "describe the problem in words, or try again later");
   });
 
+  const dropped = droppedFrom(output);
+  if (dropped.length > 0) console.warn(`[${requestId}] guard: photo without ${dropped.join(", ")}`);
   return Response.json({
     // Checked again every time, because the registered appliances can change.
     ...checkPhoto(output, { ...conversation, appliances: await appliancesOf(conversation.unitId) }),

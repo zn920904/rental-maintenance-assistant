@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { cleanText } from "@/domain/clean-text";
 import { NotFoundError } from "@/domain/errors";
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_SIDE } from "@/domain/image";
 import { ROOMS } from "@/domain/rooms";
@@ -9,10 +10,9 @@ export const MAX_BODY_BYTES = 64 * 1024;
 
 const tenantText = z
   .string()
-  .trim()
-  .min(1, "must not be empty")
-  .max(MAX_DESCRIPTION)
-  .refine((s) => !s.includes("\0") && s.isWellFormed(), "contains characters that cannot be stored");
+  .refine((s) => !s.includes("\0") && s.isWellFormed(), { error: "contains characters that cannot be stored", abort: true })
+  .transform(cleanText)
+  .pipe(z.string().min(1, "must not be empty").max(MAX_DESCRIPTION));
 
 // Every answer is required: a missing answer must not look like "no".
 const safetyAnswers = z.object({

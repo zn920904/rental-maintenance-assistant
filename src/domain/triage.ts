@@ -1,3 +1,4 @@
+import { foldText } from "./clean-text";
 import { TRIGGERS, type Category, type Jurisdiction, type Severity, type Trigger } from "./types";
 
 // Emergency triage. It never calls a model, so it also works when no model is available.
@@ -70,9 +71,11 @@ type TriageInput = {
 export type Triage = { category: Category; severity: Severity; triggers: Trigger[] };
 
 export function triage(input: TriageInput): Triage {
+  // Stored messages from before texts were cleaned can still hide a word like "smoke".
+  const words = foldText(input.description);
   const triggers = (Object.keys(EMERGENCY_RULES) as Trigger[]).filter(
     (trigger) =>
-      (input.safety[trigger] || EMERGENCY_RULES[trigger].keywords.test(input.description)) &&
+      (input.safety[trigger] || EMERGENCY_RULES[trigger].keywords.test(words)) &&
       (trigger !== "no_heat" || inHeatingSeason(input)),
   );
 

@@ -16,8 +16,13 @@ export const GET = route(async (_req, { params }: Ctx, requestId) => {
   // The account decides what is in the brief. A vendor cannot ask for the one of the manager.
   const audience = user.role === "manager" ? "manager" : "vendor";
   const ticket = await getTicket(ticketId);
-  const result = await writeBrief(ticket, audience, getChatModel, briefStore, (failure) =>
-    console.warn(`[${requestId}] brief without a summary:`, failure.toLog()),
+  const result = await writeBrief(
+    ticket,
+    audience,
+    getChatModel,
+    briefStore,
+    (failure) => console.warn(`[${requestId}] brief without a summary:`, failure.toLog()),
+    (findings) => console.warn(`[${requestId}] guard: ${findings.join(", ")}`),
   );
   return Response.json(result);
 });

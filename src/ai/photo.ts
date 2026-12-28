@@ -4,9 +4,11 @@ import type { ImageType } from "@/domain/image";
 import { emergencyOf, type SafetyAnswers } from "@/domain/triage";
 import type { Jurisdiction } from "@/domain/types";
 import { ask, type Usage } from "./ask";
+import { guardText } from "./guard";
 import type { ChatModel } from "./model";
 import { PhotoOutput } from "./output";
 import { PROMPTS } from "./prompts/compose";
+import { suspicionsIn } from "./untrusted";
 
 export const PHOTO_PROMPT = PROMPTS.photo_reading;
 
@@ -34,6 +36,29 @@ export async function askAboutPhoto(
   });
 }
 
+// Somebody can print instructions on a label, and the model copies what it reads. A text with
+// anything suspicious in it is dropped as a whole, because the tenant can describe it better.
+const ordinary = (text: string | null) => {
+  if (!text) return null;
+  const odd = [...guardText(text).findings, ...suspicionsIn(text)];
+  return odd.length > 0 ? null : text;
+};
+const shaped = (text: string | null, shape: RegExp) => (text && shape.test(text) ? ordinary(text) : null);
+
+// The words of a photo that may reach the tenant. A serial number is only compared, never shown.
+const wordsOf = ({ summary, brand, model, serial, errorCode }: PhotoOutput) => ({
+  summary: ordinary(summary),
+  brand: shaped(brand, /^[\p{L}\d][\p{L}\d &.'-]{0,29}$/u),
+  model: shaped(model, /^(?=.*\d)[\p{L}\d][\p{L}\d /._-]{0,29}$/u),
+  serial,
+  errorCode: shaped(errorCode, /^[A-Z\d][A-Z\d .-]{0,9}$/i),
+});
+
+export function droppedFrom(output: PhotoOutput) {
+  const kept = wordsOf(output);
+  return (Object.keys(kept) as (keyof typeof kept)[]).filter((field) => output[field] && !kept[field]);
+}
+
 type Home = { jurisdiction: Jurisdiction; timeZone: string };
 
 // Checks what the model saw. `draftText` is a proposal: it counts only after the tenant sends it.
@@ -43,8 +68,9 @@ export function checkPhoto(
   now = new Date(),
 ) {
   const { readable, danger } = output;
-  const summary = readable ? output.summary : null;
-  const label = readable ? output : { brand: null, model: null, serial: null, errorCode: null };
+  const words = wordsOf(output);
+  const summary = readable ? words.summary : null;
+  const label = readable ? words : { brand: null, model: null, serial: null, errorCode: null };
   const { appliance, match } = findAppliance(label, appliances);
 
   const product = appliance
@@ -56,7 +82,7 @@ export function checkPhoto(
 
   // A danger counts even in an unreadable photo: smoke makes a photo hard to read.
   const answers = danger ? { ...safety, [danger]: true } : safety;
-  const emergency = emergencyOf({ description: summary ?? "", safety: answers, ...home, now });
+  const emergency = emergencyOf({ description: (readable && output.summary) || "", safety: answers, ...home, now });
 
   return {
     readable,

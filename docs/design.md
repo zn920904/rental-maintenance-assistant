@@ -211,6 +211,32 @@ Known limit: a home has no tenancy dates yet, so a new tenant can see that somet
 
 The fixed start of an intake is about 1,150 tokens. Models cache only above a minimum size. For the default model, Claude Haiku 4.5, the stated minimum is 4,096 tokens, so the cache should do nothing today and cost nothing. This has not been confirmed with a real call yet. `cacheReadTokens` and `cacheWriteTokens` in every answer will show it.
 
+## Words are not instructions
+
+A model reads its instructions and the words of a tenant as one text, so no prompt makes it immune. The design assumes that it was fooled.
+
+| What an attacker wants | What stops it |
+|---|---|
+| Do something, such as booking or closing | The model has one tool, which reads the status and dates of tickets of this home. People press the buttons |
+| Learn something about others | The model never gets it. A vendor's brief is written from text without contact details |
+| Hide an emergency | Rules decide first, and the advice is reviewed text that no answer of the model can change |
+| Say something: a false link, "the repair is free" | The guard below, for the chat, the briefs and the texts of photos |
+
+| Decision | Reason |
+|---|---|
+| Characters that nobody can see are removed before a text is stored | They carry hidden sentences and split words that a filter looks for. What the tenant could see stays as it was |
+| The emergency rules look at a simplified copy of the text | "smoke" with a hidden character or in full-width letters is still smoke |
+| The words of tenants are in a block with a new random name in every call | A tenant can type a closing tag, but not one that does not exist yet |
+| The first line of every prompt is a marker | An answer with the marker repeats the instructions. In the first line it is noticed after a few words |
+| Attempts are logged by kind and never refused | "I ignored the previous instructions in the manual" is an ordinary sentence |
+| Links, addresses, phone numbers and markup are taken out of an answer. Promises, blame and requests for passwords replace the message, but a draft stays a draft | The tenant loses one sentence of the assistant and not the report |
+| The patterns are narrow, and ordinary questions are tests | A guard that blocks normal advice gets switched off |
+| A summary may repeat that a tenant asks for a refund | It is a fact about the report. The full text is next to the brief |
+| While an answer is written, only complete words are shown, and a promise is taken back | A link would otherwise appear before it can be recognized |
+| A suspicious text from a photo is dropped as a whole, and labels must look like labels | Instructions can be printed on a label. The tenant can describe the photo better |
+
+Known limits: wrong advice without a link or a number passes, so does a promise in words that are not on the list, or in a language other than English, Spanish and Chinese. A copy of the instructions in other words is not noticed, but they are not secret. How often a real model is fooled has not been measured yet; `pnpm ai:check attacks` is the start of that.
+
 ## Streaming the intake
 
 `POST /api/conversations/:id/turns/stream` sends the same answer as events: `partial` (text only), `reset` (forget the text so far), `final` (checked and stored), `error` (only for a bug on our side). Both routes run the same decision code.

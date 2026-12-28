@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import * as z from "zod";
 import { BriefOutput, ModelOutput, PhotoOutput } from "../output";
 import { FIND_TICKETS } from "../tools";
-import { GROUND_RULES, IDENTITY, TASKS, VOICES, type Audience, type Task } from "./modules";
+import { GROUND_RULES, IDENTITY, MARKER, TASKS, VOICES, type Audience, type Task } from "./modules";
 
 const SCHEMAS = { intake: ModelOutput, brief: BriefOutput, photo: PhotoOutput } satisfies Record<Task, z.ZodType>;
 
@@ -20,8 +20,8 @@ export function promptVersion(text: string, schema: z.ZodType, tools: ToolText[]
 
 function compose(task: Task, audience: Audience): Prompt {
   const voice = VOICES[audience];
-  // Who, to whom, what to do, what never to do, how to sound.
-  const text = [IDENTITY, voice.audience, TASKS[task], GROUND_RULES, voice.style].join("\n\n");
+  // The marker first, then who, to whom, what to do, what never to do, how to sound.
+  const text = [MARKER, IDENTITY, voice.audience, TASKS[task], GROUND_RULES, voice.style].join("\n\n");
   return { text, version: promptVersion(text, SCHEMAS[task], TOOLS[task]) };
 }
 

@@ -6,10 +6,12 @@ import { groundRoom, roomFromWords, type Room, type RoomMatch } from "@/domain/r
 import { MAX_DESCRIPTION, type Category, type Jurisdiction, type Trigger } from "@/domain/types";
 import { ask, type Preview, type Usage } from "./ask";
 import { AiCallError, toAiCallError } from "./errors";
+import { completeWords, guardText, type Finding } from "./guard";
 import type { ChatModel } from "./model";
 import { ModelOutput } from "./output";
 import { PROMPTS } from "./prompts/compose";
 import { intakeTools, type FindTickets, type RelatedTicket } from "./tools";
+import { tenantBlocks } from "./untrusted";
 
 export type IntakeMessage = {
   role: "tenant" | "assistant";
@@ -69,6 +71,8 @@ const MAX_TENANT_MESSAGES = 30;
 type Options = {
   findTickets: FindTickets;
   onAiFailure: (err: AiCallError) => void;
+  // What had to be taken out of the model's answer. A sign that somebody fooled it.
+  onGuard?: (findings: Finding[]) => void;
   // Receives the assistant's message while it is being written.
   onText?: (message: string) => void;
   // Takes back the text sent so far.
@@ -105,7 +109,7 @@ export function spokenText(turn: IntakeTurn): string {
 export async function runIntake(
   input: IntakeInput,
   getChat: () => Promise<ChatModel>,
-  { findTickets, onAiFailure, onText, onReset, signal, now = new Date() }: Options,
+  { findTickets, onAiFailure, onGuard, onText, onReset, signal, now = new Date() }: Options,
 ): Promise<IntakeResult> {
   const { messages, safety, home } = input;
   // The tenant's own words become the record, not the model's summary of them.
@@ -141,7 +145,11 @@ export async function runIntake(
   }
 
   const { turn, ...details } = answer;
-  const byModel = (next: IntakeTurn): IntakeResult => ({ turn: next, decidedBy: "model", ...details });
+  const byModel = (next: IntakeTurn): IntakeResult => {
+    const { turn: guarded, findings } = guardTurn(next);
+    if (findings.length > 0) onGuard?.(findings);
+    return { turn: guarded, decidedBy: "model", ...details };
+  };
   switch (turn.kind) {
     case "question":
       if (mayAsk) return byModel(turn);
@@ -176,8 +184,36 @@ export async function runIntake(
   }
 }
 
+// The words of the model that a tenant will read. An emergency has none: its advice is reviewed text,
+// so nothing that is found here can hide it.
+function guardTurn(turn: IntakeTurn): { turn: IntakeTurn; findings: Finding[] } {
+  if (turn.kind !== "question" && turn.kind !== "draft") return { turn, findings: [] };
+  const message = guardText(turn.message);
+  if (turn.kind === "question") {
+    const replies = turn.quickReplies.map((reply) => guardText(reply));
+    return {
+      turn: {
+        ...turn,
+        message: message.text ?? "Please describe what is not working, and in which room.",
+        quickReplies: turn.quickReplies.filter((_, i) => replies[i].findings.length === 0),
+      },
+      findings: [...new Set([message, ...replies].flatMap((part) => part.findings))],
+    };
+  }
+  const problem = guardText(turn.problem, { strict: false });
+  return {
+    turn: {
+      ...turn,
+      message: message.text ?? "Please check this report before you send it.",
+      problem: problem.text ?? turn.report.description.slice(0, 300),
+    },
+    findings: [...new Set([...message.findings, ...problem.findings])],
+  };
+}
+
 // Passes on the message only when the finished turn will show it as well. The kind comes first
 // in the answer. Text of an emergency is held back: tenants see reviewed safety advice only.
+// Everything is guarded before it is shown, so only complete words are.
 function previewOf(
   kinds: string[],
   onText: (message: string) => void,
@@ -188,9 +224,20 @@ function previewOf(
     onPartial(partial) {
       const { turn } = (partial ?? {}) as { turn?: { kind?: string; message?: unknown } };
       const { kind, message } = turn ?? {};
-      if (!kind || !kinds.includes(kind) || typeof message !== "string" || message === last) return;
-      last = message;
-      onText(message);
+      if (!kind || !kinds.includes(kind) || typeof message !== "string") return;
+      // The next field has begun, so this one is finished.
+      const finished = Object.keys(turn!).length > 2;
+      const words = finished ? message : completeWords(message);
+      const { text, findings } = words ? guardText(words) : { text: "", findings: [] };
+      if (text === null && findings.length > 0) {
+        // Every longer text contains it too, so nothing more of this step appears.
+        if (last) onReset?.();
+        last = "";
+        return;
+      }
+      if (!text || text === last) return;
+      last = text;
+      onText(text);
     },
     onDiscard() {
       if (last) onReset?.();
@@ -222,11 +269,12 @@ async function askModel(
   const recent = messages.slice(-HISTORY_LIMIT);
   // Bedrock rejects a conversation that starts with the assistant, such as our own greeting.
   const conversation = recent.slice(recent.findIndex((m) => m.role === "tenant"));
+  const block = tenantBlocks();
   const { output, ...details } = await ask(chat, {
     prompt: PROMPTS.tenant_intake,
     messages: conversation.map(({ role, text }) => ({
       role: role === "tenant" ? ("user" as const) : ("assistant" as const),
-      content: text,
+      content: role === "tenant" ? block(text) : text,
     })),
     schema: ModelOutput,
     maxOutputTokens: 500,

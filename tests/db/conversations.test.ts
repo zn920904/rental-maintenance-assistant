@@ -58,7 +58,7 @@ describe("the server remembers", () => {
     const id = await startConversation();
     await takeTurn(id, "The tap drips");
     await takeTurn(id, "kitchen");
-    expect(calls[1].messages.map((m) => [m.role, m.content[0].text])).toEqual([
+    expect(calls[1].messages.map((m) => [m.role, m.content[0].text.replace(/^<tenant_text_\w+>\n|\n<\/tenant_text_\w+>$/g, "")])).toEqual([
       ["user", "The tap drips"],
       ["assistant", ANSWER],
       ["user", "kitchen"],

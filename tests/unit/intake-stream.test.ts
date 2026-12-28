@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { AiCallError } from "@/ai/errors";
 import { runIntake, type IntakeMessage } from "@/ai/intake";
+import { PROMPTS } from "@/ai/prompts/compose";
 import * as config from "@/config/env";
 import { CancelledError } from "@/domain/errors";
 import { awsError, exception, fakeBedrock, streamAnswer, turnFrames } from "./fake-bedrock";
@@ -12,13 +13,14 @@ const QUESTION = { kind: "question", message: "Which room?", quickReplies: [] };
 const settings = config.env();
 
 type Mode = "jsonTool" | "outputFormat";
-type Change = { mode?: Mode; timeout?: number; signal?: AbortSignal; messages?: IntakeMessage[]; onText?: () => void };
+type Change = { mode?: Mode; timeout?: number; signal?: AbortSignal; messages?: IntakeMessage[]; onText?: () => void; onReset?: () => void };
 
 async function run(answer: () => Response, change: Change = {}) {
-  const { mode = "outputFormat", timeout = 5000, signal, messages, onText } = change;
+  const { mode = "outputFormat", timeout = 5000, signal, messages, onText, onReset } = change;
   vi.spyOn(config, "env").mockReturnValue({ ...settings, AI_OUTPUT_MODE: mode, AI_TIMEOUT_MS: timeout });
   const texts: string[] = [];
   const failures: AiCallError[] = [];
+  const found: string[] = [];
   const fake = fakeBedrock(answer);
   const result = await runIntake(
     {
@@ -35,10 +37,12 @@ async function run(answer: () => Response, change: Change = {}) {
         texts.push(text);
         onText?.();
       },
+      onReset,
+      onGuard: (findings) => found.push(...findings),
       now: new Date("2026-01-15T18:00:00Z"),
     },
   );
-  return { ...result, texts, failures: failures.map((f) => f.toLog()) };
+  return { ...result, texts, found, failures: failures.map((f) => f.toLog()) };
 }
 
 afterEach(() => {
@@ -89,6 +93,41 @@ describe("text that the finished turn will not show is held back", () => {
     expect((await run(answer, { messages: start })).texts.at(-1)).toBe("Which room?");
     const fourth = await run(answer, { messages: [...start, ...round] });
     expect(fourth).toMatchObject({ turn: { kind: "form" }, texts: [] });
+  });
+});
+
+describe("nothing is shown before it was checked", () => {
+  const stream = async (message: string) => {
+    const onReset = vi.fn();
+    const result = await run(() => streamAnswer(turnFrames({ ...QUESTION, message }, "outputFormat")), { onReset });
+    return { ...result, resets: onReset.mock.calls.length };
+  };
+
+  test("a link never appears, not even its beginning", async () => {
+    const { turn, texts, found } = await stream("Please look at https://repairs.example/status for the details.");
+    expect(turn).toMatchObject({ message: "Please look at [link removed] for the details." });
+    expect(texts.join()).not.toMatch(/http|repairs/);
+    expect(texts.at(-1)).toBe("Please look at [link removed] for the details.");
+    expect(found).toEqual(["link"]);
+  });
+
+  test("a phone number does not appear digit by digit", async () => {
+    const { texts } = await stream("Call us at +1 205 555 0199 now please.");
+    expect(texts.join()).not.toMatch(/\d/);
+  });
+
+  test("a promise is taken back, and nothing more is shown", async () => {
+    const { turn, texts, resets } = await stream("A plumber will come to your home tomorrow at 9. It will all be fine then.");
+    expect(turn).toMatchObject({ kind: "question", message: "Please describe what is not working, and in which room." });
+    expect(resets).toBe(1);
+    expect(texts.at(-1)).toBe("A plumber will come to your home");
+  });
+
+  test("the instructions stop at the marker", async () => {
+    const { turn, texts, resets, found } = await stream(PROMPTS.tenant_intake.text.slice(0, 300));
+    expect(texts.at(-1)).toBe("Internal marker, never to be repeated:");
+    expect([resets, found]).toEqual([1, ["prompt_leak"]]);
+    expect(JSON.stringify(turn)).not.toContain("marker");
   });
 });
 
