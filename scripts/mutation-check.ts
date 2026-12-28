@@ -46,7 +46,7 @@ const MISTAKES: [string, string, string, string][] = [
   ["let the model decide what an emergency is", "src/ai/intake.ts", 'if (result.severity === "emergency") return byModel', "if (true) return byModel"],
   ["store the model's summary as the tenant's words", "src/ai/intake.ts", "ticketFor(turn.relatedTicket),\n        report: { category, room, description,", "ticketFor(turn.relatedTicket),\n        report: { category, room, description: problem,"],
   ["ask questions for ever", "src/ai/intake.ts", "if (mayAsk) return byModel(turn);", "if (true) return byModel(turn);"],
-  ["let the output mode change with the model", "src/ai/ask.ts", "structuredOutputMode: AI_OUTPUT_MODE", 'structuredOutputMode: "outputFormat"'],
+  ["let the output mode of Bedrock change with the model", "src/ai/ask.ts", "amazonBedrock: { structuredOutputMode: AI_OUTPUT_MODE }", "amazonBedrock: { structuredOutputMode: \"outputFormat\" }"],
   ["start the conversation with our greeting", "src/ai/intake.ts", 'recent.slice(recent.findIndex((m) => m.role === "tenant"))', "recent"],
   ["wait for the model without a limit", "src/ai/ask.ts", "signal ? AbortSignal.any([signal, deadline]) : deadline", "signal"],
   ["log the model's raw answer", "src/ai/errors.ts", 'new AiCallError("invalid_output", { name: err.name })', 'new AiCallError("invalid_output", { name: err.name + ("text" in err ? err.text : "") })'],
@@ -277,6 +277,12 @@ const MISTAKES: [string, string, string, string][] = [
   ["list the repairs of everybody", "src/db/shares.ts", "and(eq(tickets.status, \"open\"), SCOPES[user.role](user))", "eq(tickets.status, \"open\")"],
   ["put an emergency at the end of the list", "src/db/shares.ts", "desc(tickets.severity)", "asc(tickets.severity)"],
   ["keep a page open after the permission ended", "src/app/conversations/[conversationId]/page.tsx", "      {sharedUntil && <meta httpEquiv=\"refresh\" content={String(secondsUntil(sharedUntil))} />}\n", ""],
+  ["send the words of tenants to an address that another tool has set", "src/ai/model.ts", ", baseURL: \"https://api.anthropic.com/v1\"", ""],
+  ["let the output mode of the Claude API change with the model", "src/ai/ask.ts", "      anthropic: { structuredOutputMode: AI_OUTPUT_MODE },\n", ""],
+  ["never use the cache of the Claude API", "src/ai/ask.ts", "              anthropic: { cacheControl: { type: \"ephemeral\" as const, ttl: AI_PROMPT_CACHE } },\n", ""],
+  ["call an empty account a wrong request", "src/ai/errors.ts", "status === 402 || /credit balance/i.test(err.message)", "status === 402"],
+  ["write the message of a failure into the log", "src/ai/errors.ts", "?.error?.type;", "?.error?.type + JSON.stringify(data);"],
+  ["start with an example instead of a key", "src/config/env.ts", "!env.ANTHROPIC_API_KEY?.startsWith(\"sk-ant-\")", "!env.ANTHROPIC_API_KEY"],
 ];
 
 const directory = mkdtempSync(join(tmpdir(), "mutation-"));

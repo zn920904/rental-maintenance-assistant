@@ -130,7 +130,7 @@ describe("a tenant can always report, whatever the model does", () => {
     const { chat } = fakeBedrock(() => awsError(status, name));
     const { turn, decidedBy, failures } = await run([tenant("call 555-0100")], chat);
     expect({ turn, decidedBy }).toEqual({ turn: FORM, decidedBy: "fallback" });
-    expect(failures).toEqual([{ reason, name: "APICallError", status, awsError: name }]);
+    expect(failures).toEqual([{ reason, name: "APICallError", status, apiError: name }]);
   });
 
   test.each([

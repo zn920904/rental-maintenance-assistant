@@ -18,6 +18,8 @@ test.each([
   ["a short secret of the portal", { DATABASE_URL, PORTAL_SECRET: "short" }, "PORTAL_SECRET"],
   ["an address without https in production", { DATABASE_URL, APP_ENV: "production" }, "APP_URL"],
   ["a production build that does not say where it runs", { DATABASE_URL, NODE_ENV: "production" }, "APP_ENV"],
+  ["the Claude API without a key", { DATABASE_URL, AI_PROVIDER: "anthropic" }, "ANTHROPIC_API_KEY"],
+  ["an example instead of a key", { DATABASE_URL, AI_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "your-key-here" }, "ANTHROPIC_API_KEY"],
   [
     "a us. model called from Europe",
     { DATABASE_URL, AI_PROVIDER: "bedrock", AWS_REGION: "eu-west-1" },
@@ -42,4 +44,9 @@ test("a server outside development has no portal unless a secret is set", () => 
     PHOTO_STORE: "s3", PHOTO_BUCKET: "b", ...id("TENANTS"), ...id("STAFF"),
   };
   expect(parseEnv(staging).PORTAL_SECRET).toBeUndefined();
+});
+
+test("a wrong key is not repeated in the error", () => {
+  const source = { DATABASE_URL, AI_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "pasted-secret" };
+  expect(() => parseEnv(source)).toThrow(/^(?![^]*pasted-secret)/);
 });

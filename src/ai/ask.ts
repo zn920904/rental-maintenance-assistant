@@ -65,7 +65,10 @@ export async function ask<T>(
       // for writing it and usually never read it.
       providerOptions:
         tools && AI_PROMPT_CACHE !== "off"
-          ? { amazonBedrock: { cachePoint: { type: "default" as const, ttl: AI_PROMPT_CACHE } } }
+          ? {
+              amazonBedrock: { cachePoint: { type: "default" as const, ttl: AI_PROMPT_CACHE } },
+              anthropic: { cacheControl: { type: "ephemeral" as const, ttl: AI_PROMPT_CACHE } },
+            }
           : undefined,
     },
     messages,
@@ -73,7 +76,11 @@ export async function ask<T>(
     tools,
     stopWhen: isStepCount(MAX_STEPS),
     // Pinned: "auto" can change the mode when the model id changes.
-    providerOptions: { amazonBedrock: { structuredOutputMode: AI_OUTPUT_MODE } },
+    // Each service reads only its own options.
+    providerOptions: {
+      amazonBedrock: { structuredOutputMode: AI_OUTPUT_MODE },
+      anthropic: { structuredOutputMode: AI_OUTPUT_MODE },
+    },
     maxOutputTokens,
     maxRetries: 1,
     abortSignal: signal ? AbortSignal.any([signal, deadline]) : deadline,

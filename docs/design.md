@@ -115,7 +115,7 @@ A photo takes four requests: announce it, upload it to the storage, have it chec
 | An unknown serial number is not replaced by a matching model number | It can be a replaced appliance that is missing in the register |
 | The model names a visible danger, and the rules decide | The same as for text. It counts even if the photo is unreadable, because smoke makes it so |
 | The reading is stored under a hash of the image | The same photo is paid for once |
-| If Bedrock refuses the image, the answer is 422, any other failure is 503 | A damaged photo never works, however often it is sent |
+| If the service refuses the image, the answer is 422, any other failure is 503 | A damaged photo never works, however often it is sent |
 
 ### Storage
 
@@ -204,7 +204,10 @@ Known limit: a home has no tenancy dates yet, so a new tenant can see that somet
 | The model writes the room as text, and the server turns it into a value from the list | With a strict list in the schema, "Kitchen sink" would cost the tenant the whole draft |
 | A room that contradicts the tenant's words, is unknown or names two rooms becomes empty | A wrong room sends the repair person to the wrong place. An empty one is asked for |
 | In an emergency the room comes from the tenant's words, without a model | It helps the person who goes there, and it must work when the model does not |
-| Bedrock may cache the tools and instructions of an intake, but not of a brief | An intake with a lookup reads them again within seconds. A brief is one call, so it would pay extra for writing the cache and rarely read it |
+| The model comes from the Claude API or from Amazon Bedrock, chosen by one setting | Prompts, schemas, rules and tests are the same. If one account has no access, the other can be used |
+| The address of the Claude API is fixed in the code | The SDK would otherwise read it from `ANTHROPIC_BASE_URL`, which another tool on the same computer may have set |
+| An empty account is a failure of its own, `no_credit` | The Claude API answers 400, which would tell a tenant that their photo is damaged |
+| The service may cache the tools and instructions of an intake, but not of a brief | An intake with a lookup reads them again within seconds. A brief is one call, so it would pay extra for writing the cache and rarely read it |
 
 The fixed start of an intake is about 1,150 tokens. Models cache only above a minimum size. For the default model, Claude Haiku 4.5, the stated minimum is 4,096 tokens, so the cache should do nothing today and cost nothing. This has not been confirmed with a real call yet. `cacheReadTokens` and `cacheWriteTokens` in every answer will show it.
 

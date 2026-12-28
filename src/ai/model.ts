@@ -1,5 +1,6 @@
 import "server-only";
 import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
+import { createAnthropic } from "@ai-sdk/anthropic";
 import { fromNodeProviderChain } from "@aws-sdk/credential-providers";
 import type { LanguageModel } from "ai";
 import { env } from "@/config/env";
@@ -23,10 +24,16 @@ export function getChatModel(): Promise<ChatModel> {
 }
 
 async function createChatModel(): Promise<ChatModel> {
-  const { AI_PROVIDER, AWS_REGION, BEDROCK_MODEL_ID } = env();
+  const { AI_PROVIDER, ANTHROPIC_API_KEY, ANTHROPIC_MODEL_ID, AWS_REGION, BEDROCK_MODEL_ID } = env();
   if (AI_PROVIDER === "mock") {
     const { createMockModel, MOCK_MODEL_ID } = await import("./mock");
     return { model: createMockModel(), modelId: MOCK_MODEL_ID, ensureCredentials: async () => {} };
+  }
+
+  if (AI_PROVIDER === "anthropic") {
+    // The address is fixed. Otherwise a variable of another tool could send tenants' words elsewhere.
+    const anthropic = createAnthropic({ apiKey: ANTHROPIC_API_KEY, baseURL: "https://api.anthropic.com/v1" });
+    return { model: anthropic(ANTHROPIC_MODEL_ID), modelId: ANTHROPIC_MODEL_ID, ensureCredentials: async () => {} };
   }
 
   const credentials = fromNodeProviderChain();

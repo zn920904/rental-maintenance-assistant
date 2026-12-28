@@ -9,13 +9,14 @@ import {
 export type AiFailureReason =
   | "no_credentials"
   | "access_denied"
+  | "no_credit"
   | "throttled"
   | "bad_request"
   | "timeout"
   | "upstream_error"
   | "invalid_output";
 
-type Details = { name: string; status?: number; awsError?: string };
+type Details = { name: string; status?: number; apiError?: string };
 
 // A failed model call. It holds identifiers only, never what a tenant wrote.
 export class AiCallError extends Error {
@@ -44,13 +45,15 @@ export function toAiCallError(err: unknown): unknown {
   }
   if (APICallError.isInstance(err)) {
     const status = err.statusCode;
-    const awsError = err.responseHeaders?.["x-amzn-errortype"]?.split(":")[0];
-    return new AiCallError(reasonFor(status), { name: "APICallError", status, awsError });
+    const apiError = err.responseHeaders?.["x-amzn-errortype"]?.split(":")[0] ?? anthropicError(err.data);
+    // Anthropic answers this with 400, like a request that is wrong.
+    const reason = status === 402 || /credit balance/i.test(err.message) ? "no_credit" : reasonFor(status);
+    return new AiCallError(reason, { name: "APICallError", status, apiError });
   }
-  // Bedrock can also fail after it has started to answer.
+  // Both services can also fail after they have started to answer.
   if (StreamProviderError.isInstance(err)) {
-    const { statusCode: status, type: awsError } = err;
-    return new AiCallError(reasonFor(status), { name: "StreamProviderError", status, awsError });
+    const { statusCode: status, type: apiError } = err;
+    return new AiCallError(reasonFor(status), { name: "StreamProviderError", status, apiError });
   }
   if (err instanceof Error) {
     if (err.name === "TimeoutError" || err.name === "AbortError") {
@@ -64,8 +67,12 @@ export function toAiCallError(err: unknown): unknown {
   return err;
 }
 
+// The type only. The message can quote the request.
+const anthropicError = (data: unknown) => (data as { error?: { type?: string } } | undefined)?.error?.type;
+
 function reasonFor(status: number | undefined): AiFailureReason {
-  if (status === 401 || status === 403) return "access_denied";
+  // 404: this account has no model of that name.
+  if (status === 401 || status === 403 || status === 404) return "access_denied";
   if (status === 408) return "timeout";
   if (status === 429) return "throttled";
   // Bedrock answers 424 when the model itself fails.

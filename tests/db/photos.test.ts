@@ -118,7 +118,7 @@ test.each([
   const id = await startConversation();
   expect(await codeOf(await sendPhoto(id, leak, "image/jpeg"))).toEqual([status, code]);
   expect(log.mock.calls).toEqual([
-    ["[demo-1] photo not read:", { reason, name: "APICallError", status: awsStatus, awsError: name }],
+    ["[demo-1] photo not read:", { reason, name: "APICallError", status: awsStatus, apiError: name }],
   ]);
   // Nothing was stored, so the same photo can be tried again.
   expect(await readingsOf(id)).toEqual([]);

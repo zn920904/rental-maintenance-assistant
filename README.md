@@ -2,7 +2,7 @@
 
 A service that turns a tenant's repair request into one ticket with a severity, a deadline and a history.
 
-**Status: early development.** The reporting API, the AI intake, photo readings, the ticket briefs and the report page for tenants work, but the AI parts have so far been tested only with a mock model and a fake Bedrock server. Tenants, managers and vendors sign in, so far only with an identity provider for development. The vendors and their calendar are demo data. Managers have a list of open repairs and a page for each. Cost responsibility, notifications and the pages for vendors are not built yet.
+**Status: early development.** The reporting API, the AI intake, photo readings, the ticket briefs and the report page for tenants work, but the AI parts have so far been tested only with a mock model and with fake servers of the Claude API and of Amazon Bedrock. Tenants, managers and vendors sign in, so far only with an identity provider for development. The vendors and their calendar are demo data. Managers have a list of open repairs and a page for each. Cost responsibility, notifications and the pages for vendors are not built yet.
 
 ## What works today
 
@@ -82,7 +82,12 @@ curl -s -b "$ADA" "localhost:3001/api/conversations/$CONVERSATION/turns" -H 'con
 }'
 ```
 
-The answers come from a mock model and start with `[mock]`. To use Claude on Amazon Bedrock, sign in with the AWS CLI and start the server with `AI_PROVIDER=bedrock pnpm dev`. Bedrock charges per token.
+The answers come from a mock model and start with `[mock]`. To use Claude, choose one of two services. Both charge per token.
+
+- **Claude API:** put `ANTHROPIC_API_KEY` into `.env.local` and start the server with `AI_PROVIDER=anthropic pnpm dev`.
+- **Amazon Bedrock:** sign in with the AWS CLI and start the server with `AI_PROVIDER=bedrock pnpm dev`.
+
+`pnpm ai:check 1` sends one invented request to the model of the settings and prints the answer and the tokens. Without a number it sends all of them.
 
 ## API
 

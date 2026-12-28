@@ -19,6 +19,7 @@
     "db:seed": "tsx --conditions=react-server scripts/seed.ts",
     "dev:sign-in": "tsx scripts/dev-sign-in.ts",
     "portal:link": "tsx scripts/portal-link.ts",
+    "ai:check": "tsx --conditions=react-server scripts/ai-check.ts",
     "photos:clean": "tsx --conditions=react-server scripts/clean-photos.ts",
     "prepare": "git config core.hooksPath .githooks || true"
   },
@@ -27,6 +28,7 @@
   },
   "dependencies": {
     "@ai-sdk/amazon-bedrock": "^5.0.172",
+    "@ai-sdk/anthropic": "4.0.128",
     "@aws-sdk/credential-providers": "^3.1197.0",
     "ai": "^7.1.20",
     "aws4fetch": "1.0.20",

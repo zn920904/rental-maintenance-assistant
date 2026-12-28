@@ -25,7 +25,9 @@ const EnvSchema = z
     // any tenant. Without it, no links are given out.
     PORTAL_SECRET: z.string().min(32).optional(),
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/, error: "must be a postgres:// URL" }),
-    AI_PROVIDER: z.enum(["bedrock", "mock"]).default("mock"),
+    AI_PROVIDER: z.enum(["anthropic", "bedrock", "mock"]).default("mock"),
+    ANTHROPIC_API_KEY: z.string().optional(),
+    ANTHROPIC_MODEL_ID: z.string().min(1).default("claude-haiku-4-5-20251001"),
     AWS_REGION: z.string().min(1).default("us-west-2"),
     BEDROCK_MODEL_ID: z.string().min(1).default("us.anthropic.claude-haiku-4-5-20251001-v1:0"),
     // Short, because the tenant can continue with the plain form.
@@ -33,7 +35,7 @@ const EnvSchema = z
     // jsonTool: reliable, but the answer arrives in one piece. outputFormat: arrives word by word,
     // but not every model follows the schema as well.
     AI_OUTPUT_MODE: z.enum(["jsonTool", "outputFormat"]).default("jsonTool"),
-    // How long Bedrock keeps the fixed start of an intake request. Ignored below the model's minimum size.
+    // How long the service keeps the fixed start of an intake request. Ignored below the model's minimum size.
     AI_PROMPT_CACHE: z.enum(["off", "5m", "1h"]).default("5m"),
     PHOTO_STORE: z.enum(["local", "s3"]).default("local"),
     PHOTO_BUCKET: z.string().optional(),
@@ -43,7 +45,10 @@ const EnvSchema = z
     const reject = (key: string, message: string) =>
       ctx.addIssue({ code: "custom", path: [key], message });
     if (env.APP_ENV !== "development" && env.AI_PROVIDER === "mock") {
-      reject("AI_PROVIDER", `must be "bedrock" when APP_ENV is ${env.APP_ENV}`);
+      reject("AI_PROVIDER", `must be "anthropic" or "bedrock" when APP_ENV is ${env.APP_ENV}`);
+    }
+    if (env.AI_PROVIDER === "anthropic" && !env.ANTHROPIC_API_KEY?.startsWith("sk-ant-")) {
+      reject("ANTHROPIC_API_KEY", 'must be a key of the Claude API, which starts with "sk-ant-"');
     }
     for (const realm of ["TENANTS", "STAFF"] as const) {
       const keys = [`${realm}_ISSUER`, `${realm}_CLIENT_ID`, `${realm}_CLIENT_SECRET`] as const;
