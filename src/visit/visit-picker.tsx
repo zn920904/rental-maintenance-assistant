@@ -1,4 +1,5 @@
 import { useEffect, useRef, type Dispatch } from "react";
+import { ProblemText } from "@/browser/problem-text";
 import { canHold, type VisitEvent, type VisitState } from "./machine";
 import { clock, phoneTime, visitTime, zoneName } from "./time";
 import { useVisit } from "./use-visit";
@@ -41,7 +42,7 @@ export function VisitPicker({ ticketId, timeZone }: { ticketId: string; timeZone
       )}
       {state.step === "stopped" && (
         <>
-          <p>{state.message}</p>
+          <p><ProblemText message={state.message} /></p>
           {state.canRetry && (
             <button type="button" onClick={() => act({ type: "RETRY" })}>
               Load the times again
@@ -69,7 +70,7 @@ function Choose({ state, dispatch, timeZone }: In<"choosing"> & Send & { timeZon
         dispatch({ type: "HOLD" });
       }}
     >
-      {notice && <p role="alert">{notice}</p>}
+      {notice && <p role="alert"><ProblemText message={notice} /></p>}
       <fieldset disabled={holding} className="times">
         <legend>Times at your home ({zoneName(windows[0].startsAt, timeZone)})</legend>
         {windows.map((window) => {
@@ -109,7 +110,7 @@ function Confirm({ state, dispatch, timeZone }: In<"review"> & Send & { timeZone
     <>
       <Time window={hold} timeZone={timeZone} />
       <p>We are holding this time for you until {clock(hold.expiresAt)}. It is not booked yet.</p>
-      {problem && <p role="alert">{problem}</p>}
+      {problem && <p role="alert"><ProblemText message={problem} /></p>}
       <div className="replies">
         {/* Not disabled while booking, because that would lose the focus. The machine ignores a second click. */}
         <button type="button" className="primary" data-visit-focus aria-disabled={confirming} onClick={() => dispatch({ type: "CONFIRM" })}>

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, test } from "vitest";
 import { GET, POST } from "@/app/api/tickets/[ticketId]/visit/route";
 import { GET as calendar } from "@/app/api/tickets/[ticketId]/visit/calendar/route";
@@ -15,8 +15,9 @@ afterAll(() => db().$client.end());
 
 // Vendors work in a whole state, so a vendor of one test would be free in the next one.
 beforeEach(async () => {
-  await db().delete(visits);
-  await db().delete(vendors);
+  const ours = db().select({ id: vendors.id }).from(vendors).where(eq(vendors.name, "Test vendor"));
+  await db().delete(visits).where(inArray(visits.vendorId, ours));
+  await db().delete(vendors).where(eq(vendors.name, "Test vendor"));
   await newVendor();
 });
 
@@ -199,7 +200,7 @@ describe("at the same moment", () => {
     const [a, b] = [await newTicket(), await newTicket()];
     const [first, second] = await starts(a);
     for (let round = 0; round < 15; round++) {
-      await db().delete(visits);
+      await db().delete(visits).where(inArray(visits.ticketId, [a, b]));
       await hold(a, first);
       await hold(b, second);
       await expire();

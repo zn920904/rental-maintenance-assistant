@@ -2,8 +2,8 @@
 
 | Part | Status |
 |---|---|
-| Emergency rules, deadlines, duplicate handling, ticket history, AI intake with stored conversations, photos, ticket briefs, report page, booking a visit | Implemented |
-| Sign-in and access control, cost responsibility | Planned |
+| Emergency rules, deadlines, duplicate handling, ticket history, AI intake with stored conversations, photos, ticket briefs, report page, booking a visit, sign-in and access control | Implemented |
+| Cost responsibility | Planned |
 | Calendars of real vendors, notifications and escalation, pages for managers and vendors, Salesforce | Planned |
 
 ## Reports and tickets
@@ -86,7 +86,7 @@ The server keeps the conversation. A client sends one new message and cannot wri
 | After 30 messages the tenant gets the form | Every message is a paid call |
 | A report can name its conversation, which is then closed | Later the model's draft can be compared with what the tenant really sent |
 
-Known limits: conversations without a report are kept forever, so they need a clean-up job before real tenants use this. Without a sign-in, whoever knows the id of a conversation can read it.
+Known limits: conversations without a report are kept forever, so they need a clean-up job before real tenants use this.
 
 ## Photos
 
@@ -129,7 +129,7 @@ The signature is checked against the example in the AWS documentation. A real bu
 
 A photo costs up to about 1,570 tokens with the default model, Claude Haiku 4.5. Larger photos are made smaller by Claude anyway, so the browser does it first: a 12 megapixel photo becomes 1270 x 952.
 
-Known limits: Chrome and Firefox cannot open HEIC photos, and the tenant is asked for another format. An iPhone should convert them to JPEG, which has not been tried on a device. The proposed text is in English. A burst of parallel requests can pass the limits per conversation, and there is no limit per person before there is a sign-in. Colour profiles are kept whole, and their text could carry data. How well the model reads real photos has not been measured yet.
+Known limits: Chrome and Firefox cannot open HEIC photos, and the tenant is asked for another format. An iPhone should convert them to JPEG, which has not been tried on a device. The proposed text is in English. A burst of parallel requests can pass the limits per conversation, and there is no limit per person yet. Colour profiles are kept whole, and their text could carry data. How well the model reads real photos has not been measured yet.
 
 ## Report page
 
@@ -147,7 +147,7 @@ Known limits: Chrome and Firefox cannot open HEIC photos, and the tenant is aske
 | The page checks the shape of every answer | It can be older than the server after a deployment |
 | The focus moves to the next action, and one status line is always on the page | The page can be used with a keyboard and a screen reader |
 
-Known limits: a reload of the page starts again, although the server still has the conversation. A report without a sign-in means that whoever knows the link of a home can report for it. The page is in English only, while the assistant answers in the tenant's language.
+Known limits: a reload of the page starts again, although the server still has the conversation. The page is in English only, while the assistant answers in the tenant's language.
 
 ## Visits
 
@@ -170,7 +170,7 @@ After a report that is not an emergency, the tenant can choose when somebody com
 | In the list, a choice reserves nothing until "Continue" | With a keyboard, every arrow key changes the choice |
 | The page says until when a time is held, without a countdown | A ticking number is noise in a screen reader and pressure for everybody |
 
-Known limits: vendors are demo data and are assumed to work in one whole state with one time zone, without travel times. The first free vendor gets the visit. A booked visit cannot be moved or cancelled by the tenant yet, only by closing the ticket. If a ticket becomes an emergency later, its visit stays as it is. Nobody is notified. Without a sign-in, whoever knows the id of a ticket can book its visit.
+Known limits: vendors are demo data and are assumed to work in one whole state with one time zone, without travel times. The first free vendor gets the visit. A booked visit cannot be moved or cancelled by the tenant yet, only by closing the ticket. If a ticket becomes an emergency later, its visit stays as it is. Nobody is notified.
 
 ## Ticket lookup
 
@@ -243,7 +243,7 @@ A prompt is composed from small named parts in a fixed order: who, to whom, the 
 | Phone numbers, email addresses and access codes are removed for a vendor | A vendor reaches the tenant through the company, not directly |
 | A brief is stored under a hash of the facts, the prompt version and the model | The same question is paid for once, and a new report or prompt makes the old brief unused |
 | Without the model, the facts are the answer | A vendor can still do the job |
-| The audience comes from the caller, so the route is closed outside development | It must come from the signed-in account |
+| The role of the account decides the audience | A vendor cannot ask for the brief of the manager |
 
 Known limits: names and addresses in a tenant's text are not recognized, so a vendor's brief may still contain them. A removed code or phone number can be a false alarm, such as a long serial number.
 
@@ -281,7 +281,30 @@ The two statute rules are stored with `verified: false` until a person has compa
 
 - Escalation is an idempotent state change (`due_soon`, `overdue`), so a repeated scheduler event cannot page twice.
 
+## Sign-in
+
+Two OpenID Connect providers, one for tenants and one for staff, through Auth.js: the authorization code flow with PKCE, state and nonce.
+
+| Decision | Reason |
+|---|---|
+| A user is the provider and its subject, such as `staff:maya` | Auth.js alone gives a new id with every sign-in, and a tenant would lose their conversations |
+| The provider decides which roles are possible | A tenant account cannot become a manager, whatever its token says. An unknown staff role gives nothing |
+| The role comes from the token, but homes, properties and companies come from our database | They are looked up for every request, so moving out counts at once |
+| The app checks the signature of the ID token | Auth.js trusts the connection for that. The keys are kept, and loaded again when a token has an unknown one, at most every ten seconds |
+| Sessions are encrypted cookies for eight hours | They cannot be taken back, so they are short. Signing out clears only this browser |
+| Addresses are built from `APP_URL` | The Host header is chosen by whoever sends the request |
+| After signing in, people are sent only to pages of this app | An open redirect would lend our name to a copy of this site |
+| The sign-in page shows the emergency notice first | Nobody should look for a password while they smell gas |
+| If the session ends in the middle, the report page stays open and offers the sign-in in a new window | Nothing that was written is lost |
+
+In development, `/api/dev-idp` is a small provider that speaks the real protocol with invented people and no passwords. It does not exist in a production build, nor when `APP_ENV` is not `development`, and there is no way back to it if the real settings are missing.
+
+Known limits: a real provider has not been connected yet. A role that is taken away counts only with the next sign-in. There are no limits on how often somebody may ask. Tenancies have no dates, so a new tenant can see that there were tickets before, but not what was written.
+
 ## Who can see what
+
+Built so far: tenants reach their home and its tickets, but read only their own words. Managers reach the tickets of their properties. Vendors reach photos and brief of a ticket while a visit is booked with their company. The table is the goal.
+
 
 | Data | Tenant | Manager | Vendor |
 |---|---|---|---|

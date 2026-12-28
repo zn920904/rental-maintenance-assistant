@@ -5,6 +5,7 @@ import { GET as getStatus } from "@/app/api/status/route";
 import { GET, PATCH } from "@/app/api/tickets/[ticketId]/route";
 import { db } from "@/db/client";
 import { newUnit, reportFor, SAFE } from "./homes";
+import { MANAGER, signInAs } from "./users";
 
 afterAll(() => db().$client.end());
 
@@ -63,6 +64,7 @@ describe("POST /api/reports", () => {
 
 describe("/api/tickets/:id", () => {
   test("GET and PATCH answer 404 for unknown and malformed ids", async () => {
+    signInAs(MANAGER);
     for (const id of [randomUUID(), "abc"]) {
       expect((await GET(new Request("http://test.local"), ctx(id))).status).toBe(404);
       expect((await patch(id, "resolved")).status).toBe(404);
@@ -71,6 +73,7 @@ describe("/api/tickets/:id", () => {
 
   test("PATCH: 200, 200 again, 409 for another status, 422 for reopening", async () => {
     const { ticket } = await (await send(reportFor(await newUnit()))).json();
+    signInAs(MANAGER);
     expect((await patch(ticket.id, "resolved")).status).toBe(200);
     expect((await patch(ticket.id, "resolved")).status).toBe(200);
     const other = await patch(ticket.id, "cancelled");

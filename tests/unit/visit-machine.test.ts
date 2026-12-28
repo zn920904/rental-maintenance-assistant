@@ -97,6 +97,7 @@ describe("what an answer means", () => {
     [409, "already_booked", { type: "OUTDATED", notice: null }],
     [409, "ticket_closed", { type: "STOPPED", message: expect.stringContaining("closed") }],
     [404, "not_found", { type: "STOPPED", message: expect.stringContaining("Your report is safe") }],
+    [401, "sign_in_required", { type: "FAILED", message: expect.stringContaining("signed out") }],
     [429, "", { type: "FAILED", message: expect.any(String) }],
     [500, "internal_error", { type: "FAILED", message: expect.any(String) }],
   ])("holding: %i %s", async (status, code, event) => {

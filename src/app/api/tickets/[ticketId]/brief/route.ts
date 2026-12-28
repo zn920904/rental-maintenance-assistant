@@ -1,20 +1,22 @@
 import { writeBrief } from "@/ai/brief";
 import { getChatModel } from "@/ai/model";
-import { env } from "@/config/env";
+import { signedIn } from "@/auth/signed-in";
+import { requireTicket } from "@/db/access";
 import { briefStore } from "@/db/briefs";
 import { getTicket } from "@/db/tickets";
+import { BRIEF_AUDIENCES } from "@/domain/types";
 import { onlyAllow, route } from "@/http/handler";
-import { audienceFrom, idFrom } from "@/http/input";
-import { Problem } from "@/http/problem";
+import { idFrom } from "@/http/input";
 
 type Ctx = RouteContext<"/api/tickets/[ticketId]/brief">;
 
-export const GET = route(async (req, { params }: Ctx, requestId) => {
-  const audience = audienceFrom(req);
-  // The caller names the audience, so until there is a sign-in this works only as a local preview.
-  if (!env().STAFF_PREVIEW) throw new Problem("sign_in_required", `the ${audience} brief needs a staff account`);
-
-  const ticket = await getTicket(idFrom((await params).ticketId, "ticket"));
+export const GET = route(async (_req, { params }: Ctx, requestId) => {
+  const user = await signedIn();
+  const ticketId = idFrom((await params).ticketId, "ticket");
+  await requireTicket(user, ticketId, BRIEF_AUDIENCES);
+  // The account decides what is in the brief. A vendor cannot ask for the one of the manager.
+  const audience = user.role === "manager" ? "manager" : "vendor";
+  const ticket = await getTicket(ticketId);
   const result = await writeBrief(ticket, audience, getChatModel, briefStore, (failure) =>
     console.warn(`[${requestId}] brief without a summary:`, failure.toLog()),
   );

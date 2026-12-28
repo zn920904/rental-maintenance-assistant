@@ -255,3 +255,22 @@ dd {
   opacity: 0.55;
   cursor: default;
 }
+
+.account {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  align-items: center;
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: 0.25rem 1rem 0;
+  color: var(--quiet);
+}
+
+.account + main {
+  padding-top: 0.5rem;
+}
+
+.realm {
+  margin-top: 0.75rem;
+}

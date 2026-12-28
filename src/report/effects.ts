@@ -1,4 +1,4 @@
-import { call, failureOf, NO_ANSWER, post, UNAVAILABLE, type Failure, type Fetch } from "@/browser/request";
+import { call, failureOf, isSignedOut, NO_ANSWER, post, SIGNED_OUT, UNAVAILABLE, type Failure, type Fetch } from "@/browser/request";
 import type { SafetyAnswers } from "@/domain/triage";
 import { Answer, Conversation, PhotoPlace, PhotoReading, Reported, Started, StoredPhoto } from "./api";
 import type { Pending, Problem, ReportEvent, Review } from "./machine";
@@ -10,7 +10,7 @@ export async function startConversation(
   fetchImpl: Fetch, unitId: string, safety: SafetyAnswers, signal: AbortSignal,
 ): Promise<ReportEvent> {
   const result = await call(fetchImpl, "/api/conversations", post({ unitId, safety }, signal), Started);
-  if (!result.ok) return { type: "START_FAILED", message: UNAVAILABLE };
+  if (!result.ok) return { type: "START_FAILED", message: isSignedOut(result) ? SIGNED_OUT : UNAVAILABLE };
   return { type: "STARTED", conversationId: result.data.id, emergency: result.data.emergency };
 }
 
@@ -76,7 +76,9 @@ async function* eventsOf(body: ReadableStream<Uint8Array>) {
   }
 }
 
-function problemOf({ status, code }: Failure): Problem {
+function problemOf(failure: Failure): Problem {
+  const { status, code } = failure;
+  if (isSignedOut(failure)) return { kind: "retryable", message: SIGNED_OUT };
   if (code === "turn_superseded") return { kind: "superseded", message: "This conversation continued in another window." };
   if (code === "conversation_closed") return { kind: "fatal", message: "This report was already sent." };
   // Sending the same request again cannot help.
@@ -152,6 +154,7 @@ export async function sendReport(
   if (result.code === "ticket_closed") {
     return { type: "REPORT_FAILED", message: "That ticket was closed a moment ago. Send the report again.", ticketClosed: true };
   }
+  if (isSignedOut(result)) return { type: "REPORT_FAILED", message: SIGNED_OUT };
   if (result.status === 422) return { type: "REPORT_FAILED", message: "Please check the form. A field is missing or too long." };
   return { type: "REPORT_FAILED", message: `${UNAVAILABLE} Your report was not confirmed. Please send it again.` };
 }

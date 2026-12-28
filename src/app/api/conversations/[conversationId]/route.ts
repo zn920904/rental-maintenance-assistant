@@ -1,10 +1,15 @@
+import { signedIn } from "@/auth/signed-in";
 import { getConversation, loadMessages } from "@/db/conversations";
+import { requireConversation } from "@/db/access";
 import { onlyAllow, route } from "@/http/handler";
 import { idFrom } from "@/http/input";
 
 // The conversation as the tenant saw it, for example after a reload.
 export const GET = route(async (_req, ctx: RouteContext<"/api/conversations/[conversationId]">) => {
-  const { id, status } = await getConversation(idFrom((await ctx.params).conversationId, "conversation"));
+  const user = await signedIn();
+  const conversationId = idFrom((await ctx.params).conversationId, "conversation");
+  await requireConversation(user, conversationId);
+  const { id, status } = await getConversation(conversationId);
   const messages = await loadMessages(id);
   return Response.json({
     id,

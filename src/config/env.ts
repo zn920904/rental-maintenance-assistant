@@ -1,9 +1,24 @@
 import "server-only";
 import * as z from "zod";
 
+const DEV_SECRET = "for-development-only-never-anywhere-else";
+
 const EnvSchema = z
   .object({
     APP_ENV: z.enum(["development", "staging", "production"]).default("development"),
+    // Where users open the app. Sign-in addresses are built from it.
+    APP_URL: z.url({ protocol: /^https?$/, error: "must be the address of the app" }).default("http://localhost:3001"),
+    // Encrypts the session cookies
+    AUTH_SECRET: z.string().min(32).default(DEV_SECRET),
+    // Two OpenID Connect providers. In development they may be missing.
+    TENANTS_ISSUER: z.url().optional(),
+    TENANTS_CLIENT_ID: z.string().optional(),
+    TENANTS_CLIENT_SECRET: z.string().optional(),
+    STAFF_ISSUER: z.url().optional(),
+    STAFF_CLIENT_ID: z.string().optional(),
+    STAFF_CLIENT_SECRET: z.string().optional(),
+    // The claim of a staff token that holds "manager" or "vendor"
+    STAFF_ROLE_CLAIM: z.string().default("role"),
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/, error: "must be a postgres:// URL" }),
     AI_PROVIDER: z.enum(["bedrock", "mock"]).default("mock"),
     AWS_REGION: z.string().min(1).default("us-west-2"),
@@ -15,8 +30,6 @@ const EnvSchema = z
     AI_OUTPUT_MODE: z.enum(["jsonTool", "outputFormat"]).default("jsonTool"),
     // How long Bedrock keeps the fixed start of an intake request. Ignored below the model's minimum size.
     AI_PROMPT_CACHE: z.enum(["off", "5m", "1h"]).default("5m"),
-    // Shows manager and vendor briefs and photos without a sign-in.
-    STAFF_PREVIEW: z.stringbool().default(false),
     PHOTO_STORE: z.enum(["local", "s3"]).default("local"),
     PHOTO_BUCKET: z.string().optional(),
     PHOTO_DIR: z.string().default(".data/photos"),
@@ -27,8 +40,18 @@ const EnvSchema = z
     if (env.APP_ENV !== "development" && env.AI_PROVIDER === "mock") {
       reject("AI_PROVIDER", `must be "bedrock" when APP_ENV is ${env.APP_ENV}`);
     }
-    if (env.APP_ENV !== "development" && env.STAFF_PREVIEW) {
-      reject("STAFF_PREVIEW", `not allowed when APP_ENV is ${env.APP_ENV}`);
+    for (const realm of ["TENANTS", "STAFF"] as const) {
+      const keys = [`${realm}_ISSUER`, `${realm}_CLIENT_ID`, `${realm}_CLIENT_SECRET`] as const;
+      const missing = keys.filter((key) => !env[key]);
+      // Half a provider would silently bring back the test users.
+      const needed = env.APP_ENV !== "development" || missing.length < keys.length;
+      if (needed) for (const key of missing) reject(key, "is needed to sign in");
+    }
+    if (env.APP_ENV !== "development" && env.AUTH_SECRET === DEV_SECRET) {
+      reject("AUTH_SECRET", `must be set when APP_ENV is ${env.APP_ENV}`);
+    }
+    if (env.APP_ENV !== "development" && !env.APP_URL.startsWith("https:")) {
+      reject("APP_URL", `must start with https: when APP_ENV is ${env.APP_ENV}`);
     }
     if (env.APP_ENV !== "development" && env.PHOTO_STORE === "local") {
       reject("PHOTO_STORE", `must be "s3" when APP_ENV is ${env.APP_ENV}`);
@@ -45,6 +68,10 @@ export type Env = z.infer<typeof EnvSchema>;
 export function parseEnv(source: Record<string, string | undefined>): Env {
   // "KEY=" means "not set", so drop empty strings before defaults are applied.
   const values = Object.fromEntries(Object.entries(source).filter(([, value]) => value !== ""));
+  // The default is for a laptop. A deployed server that says nothing must not count as one.
+  if (values.NODE_ENV === "production" && !values.APP_ENV) {
+    throw new Error("Invalid environment:\nAPP_ENV must be set for a production build");
+  }
   const result = EnvSchema.safeParse(values);
   if (!result.success) throw new Error(`Invalid environment:\n${z.prettifyError(result.error)}`);
   return result.data;

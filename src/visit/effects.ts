@@ -1,4 +1,4 @@
-import { call, post, send, UNAVAILABLE, type Failure, type Fetch } from "@/browser/request";
+import { call, isSignedOut, post, send, SIGNED_OUT, UNAVAILABLE, type Failure, type Fetch } from "@/browser/request";
 import { Booked, Held, Options } from "./api";
 import type { VisitEvent } from "./machine";
 
@@ -26,7 +26,9 @@ export async function confirmTime(
   return refusal(result, `${UNAVAILABLE} The visit was not confirmed. Please try again.`);
 }
 
-function refusal({ status, code }: Failure, message: string): VisitEvent {
+function refusal(failure: Failure, message: string): VisitEvent {
+  const { status, code } = failure;
+  if (isSignedOut(failure)) return { type: "FAILED", message: SIGNED_OUT };
   switch (code) {
     case "window_taken":
       return { type: "TAKEN" };

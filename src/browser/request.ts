@@ -6,6 +6,9 @@ export type Fetch = typeof fetch;
 
 export const UNAVAILABLE = "The service cannot be reached right now.";
 
+// The page stays open, so nothing that was written is lost.
+export const SIGNED_OUT = "You are signed out. Please sign in again in a new window, then come back here and try again.";
+
 export const send = (method: "POST" | "PUT", body: unknown, signal: AbortSignal): RequestInit => ({
   method,
   headers: { "content-type": "application/json" },
@@ -25,6 +28,7 @@ const ProblemBody = z.object({
 export type Failure = { status: number; code: string; openTickets?: OpenTicket[] };
 export type Result<T> = { ok: true; data: T } | ({ ok: false } & Failure);
 export const NO_ANSWER: Failure = { status: 0, code: "" };
+export const isSignedOut = ({ status }: Failure) => status === 401;
 
 export async function call<S extends z.ZodType>(
   fetchImpl: Fetch, url: string, init: RequestInit, schema: S,

@@ -11,11 +11,11 @@ test.each([
   ["an unknown environment", { DATABASE_URL, APP_ENV: "prod" }, "APP_ENV"],
   ["a missing database URL", {}, "DATABASE_URL"],
   ["the mock model in production", { DATABASE_URL, APP_ENV: "production" }, "AI_PROVIDER"],
-  [
-    "the staff preview in production",
-    { DATABASE_URL, APP_ENV: "production", AI_PROVIDER: "bedrock", STAFF_PREVIEW: "true" },
-    "STAFF_PREVIEW",
-  ],
+  ["a missing identity provider in production", { DATABASE_URL, APP_ENV: "production" }, "TENANTS_ISSUER"],
+  ["half an identity provider in development", { DATABASE_URL, STAFF_ISSUER: "https://id.example" }, "STAFF_CLIENT_ID"],
+  ["the development secret in production", { DATABASE_URL, APP_ENV: "production" }, "AUTH_SECRET"],
+  ["an address without https in production", { DATABASE_URL, APP_ENV: "production" }, "APP_URL"],
+  ["a production build that does not say where it runs", { DATABASE_URL, NODE_ENV: "production" }, "APP_ENV"],
   [
     "a us. model called from Europe",
     { DATABASE_URL, AI_PROVIDER: "bedrock", AWS_REGION: "eu-west-1" },

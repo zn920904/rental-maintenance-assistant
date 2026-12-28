@@ -19,6 +19,7 @@ type Ticket = typeof tickets.$inferSelect;
 
 export type ReportInput = {
   unitId: string;
+  userId: string;
   clientRequestId: string;
   conversationId?: string;
   photoIds?: string[];
@@ -51,11 +52,11 @@ export async function submitReport(input: ReportInput, now = new Date()) {
         and(eq(reports.unitId, unit.id), eq(reports.clientRequestId, input.clientRequestId)),
       );
     if (earlier) {
-      if (earlier.fingerprint !== fingerprint) throw new RequestIdReusedError();
+      if (earlier.fingerprint !== fingerprint || earlier.userId !== input.userId) throw new RequestIdReusedError();
       return { reportId: earlier.id, ticketId: earlier.ticketId, created: false };
     }
 
-    if (input.conversationId) await markReported(tx, input.conversationId, unit.id);
+    if (input.conversationId) await markReported(tx, input.conversationId, input);
     const result = triage({ ...input, ...unit, now });
     const existing = await findTicketFor(tx, input, result);
     const ticketId = existing
@@ -67,6 +68,7 @@ export async function submitReport(input: ReportInput, now = new Date()) {
       .values({
         ticketId,
         unitId: unit.id,
+        userId: input.userId,
         clientRequestId: input.clientRequestId,
         conversationId: input.conversationId,
         fingerprint,
@@ -94,11 +96,13 @@ export async function submitReport(input: ReportInput, now = new Date()) {
   });
 }
 
-async function markReported(tx: Tx, conversationId: string, unitId: string) {
+async function markReported(tx: Tx, conversationId: string, { unitId, userId }: ReportInput) {
   const marked = await tx
     .update(conversations)
     .set({ status: "reported" })
-    .where(and(eq(conversations.id, conversationId), eq(conversations.unitId, unitId)))
+    .where(
+      and(eq(conversations.id, conversationId), eq(conversations.unitId, unitId), eq(conversations.userId, userId)),
+    )
     .returning({ id: conversations.id });
   if (marked.length === 0) throw new NotFoundError("conversation");
 }
@@ -247,7 +251,7 @@ export async function getTicket(ticketId: string) {
     with: {
       deadlines: { columns: { ticketId: false }, orderBy: [asc(ticketDeadlines.dueAt)] },
       reports: {
-        columns: { id: true, room: true, description: true, reportedAt: true },
+        columns: { id: true, userId: true, room: true, description: true, reportedAt: true },
         orderBy: [asc(reports.reportedAt), asc(reports.id)],
       },
       events: {

@@ -2,31 +2,40 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
 import { GET } from "@/app/api/tickets/[ticketId]/brief/route";
-import * as config from "@/config/env";
 import { briefStore } from "@/db/briefs";
 import { db } from "@/db/client";
-import { ticketBriefs } from "@/db/schema";
+import { memberships, ticketBriefs, vendors, visits } from "@/db/schema";
 import { submitReport } from "@/db/tickets";
 import { newUnit, reportFor } from "./homes";
+import { MANAGER, signInAs, TENANT, VENDOR } from "./users";
 
-const settings = config.env();
-beforeEach(() => {
-  vi.spyOn(config, "env").mockReturnValue({ ...settings, STAFF_PREVIEW: true });
+beforeEach(async () => {
+  signInAs(MANAGER);
 });
 afterEach(() => {
   vi.restoreAllMocks();
 });
 afterAll(() => db().$client.end());
 
-const brief = (ticketId: string, query = "?audience=vendor") =>
+const brief = (ticketId: string, query = "") =>
   GET(new Request(`http://test.local/api/tickets/${ticketId}/brief${query}`), {
     params: Promise.resolve({ ticketId }),
   });
 const newTicket = async (description = "Tap drips, call 205-555-0100") =>
   submitReport(reportFor(await newUnit(), { description }));
 
+// A vendor sees a ticket from the moment a visit is booked with them.
+async function bookVendor(ticketId: string) {
+  const [vendor] = await db().insert(vendors).values({ name: "Vic & Co", jurisdiction: "US-CA", trades: ["gas"] }).returning();
+  await db().insert(memberships).values({ userId: VENDOR.id, vendorId: vendor.id });
+  const at = { startsAt: new Date("2027-01-04T16:00:00Z"), endsAt: new Date("2027-01-04T20:00:00Z") };
+  await db().insert(visits).values({ vendorId: vendor.id, ticketId, status: "booked", ...at });
+}
+
 test("writes a brief, stores it once and reuses it", async () => {
   const { ticketId } = await newTicket();
+  await bookVendor(ticketId);
+  signInAs(VENDOR);
   const first = await (await brief(ticketId)).json();
   expect(first).toMatchObject({ audience: "vendor", reused: false, brief: { openQuestions: [] } });
   expect(await (await brief(ticketId)).json()).toEqual({ ...first, reused: true });
@@ -45,14 +54,11 @@ test("two first requests at the same moment both succeed and store one brief", a
   expect(await db().$count(ticketBriefs, eq(ticketBriefs.ticketId, ticketId))).toBe(1);
 });
 
-test("403 without the preview setting, before the ticket is looked up", async () => {
-  vi.spyOn(config, "env").mockReturnValue({ ...settings, STAFF_PREVIEW: false });
-  expect((await brief(randomUUID(), "?audience=manager")).status).toBe(403);
-});
-
-test("422 for a missing or unknown audience, 404 for an unknown ticket", async () => {
+test("the account decides which brief it is", async () => {
   const { ticketId } = await newTicket();
-  expect((await brief(ticketId, "")).status).toBe(422);
-  expect((await brief(ticketId, "?audience=tenant")).status).toBe(422);
+  expect((await (await brief(ticketId, "?audience=vendor")).json()).audience).toBe("manager");
+  signInAs(TENANT);
+  expect((await brief(ticketId)).status).toBe(404);
+  signInAs(MANAGER);
   expect((await brief(randomUUID())).status).toBe(404);
 });

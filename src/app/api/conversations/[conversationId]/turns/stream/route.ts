@@ -1,3 +1,5 @@
+import { signedIn } from "@/auth/signed-in";
+import { requireConversation } from "@/db/access";
 import { onlyAllow, problemFor, route } from "@/http/handler";
 import { idFrom, readBody, TurnBody } from "@/http/input";
 import { eventStream } from "@/http/sse";
@@ -11,7 +13,9 @@ type Ctx = RouteContext<"/api/conversations/[conversationId]/turns/stream">;
 //   final    the complete, checked and stored result
 //   error    a problem; the status was already sent, so it is in the event
 export const POST = route(async (req, ctx: Ctx, requestId) => {
+  const user = await signedIn();
   const id = idFrom((await ctx.params).conversationId, "conversation");
+  await requireConversation(user, id);
   const answer = await startTurn(id, await readBody(req, TurnBody), requestId);
   return eventStream(req, async (send, gone) => {
     try {

@@ -2,10 +2,12 @@
 
 A service that turns a tenant's repair request into one ticket with a severity, a deadline and a history.
 
-**Status: early development.** The reporting API, the AI intake, photo readings, the ticket briefs and the report page for tenants work, but the AI parts have so far been tested only with a mock model and a fake Bedrock server. Tenants can book a visit, but the vendors and their calendar are demo data. Sign-in, cost responsibility, notifications and the pages for managers and vendors are not built yet. There is no access control, so do not deploy it publicly.
+**Status: early development.** The reporting API, the AI intake, photo readings, the ticket briefs and the report page for tenants work, but the AI parts have so far been tested only with a mock model and a fake Bedrock server. Tenants, managers and vendors sign in, so far only with an identity provider for development. The vendors and their calendar are demo data. Cost responsibility, notifications and the pages for managers and vendors are not built yet.
 
 ## What works today
 
+- **Everybody sees only what is theirs.** Tenants reach their home, managers their properties and vendors the jobs they are booked for. Anything else is "not found". A test calls every API route without a sign-in, so a new one cannot be forgotten.
+- **Roommates share tickets, not words.** A conversation belongs to the person who wrote it.
 - **Emergencies are decided by rules, not by a model.** Five safety questions and keywords detect gas, fire and electrical danger, flooding, missing heat in the heating season and a door that does not lock.
 - **The model proposes, the rules decide.** The model turns a conversation into a question, a draft report or an emergency. It can raise an emergency but cannot set severity, deadlines or cost.
 - **Reporting never depends on the model.** If the model is slow, down or gives an invalid answer, the tenant gets the plain form.
@@ -36,16 +38,26 @@ pnpm install                 # installs packages and turns on the git hooks
 cp .env.example .env.local   # local settings, never committed
 pnpm db:up                   # starts Postgres on port 5434
 pnpm db:migrate              # creates the tables
-pnpm db:seed                 # adds one demo home in California and one in Alabama, and three vendors
+pnpm db:seed                 # adds one demo home in California and one in Alabama, three vendors, and who belongs to them
 pnpm dev                     # http://localhost:3001
 ```
 
-Open the report page of the demo home in Alabama: <http://localhost:3001/report/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb>
+Open <http://localhost:3001> and choose "I am a tenant". In development, signing in means picking one of these invented people:
 
-Or use the API directly:
+| Name | Who |
+|---|---|
+| Ada, Cleo | Roommates in Magnolia Court, unit 7 (Alabama) |
+| Bo | Tenant of Bayview Flats, unit 2B (California) |
+| Maya, Omar | Managers of Magnolia Court and of Bayview Flats |
+| Vic | Plumber. Sees a ticket after a visit is booked with his company |
+| Nia | Staff without a role |
+
+Or use the API directly. `dev:sign-in` prints the session cookie of one of them:
 
 ```bash
-curl -s localhost:3001/api/reports -H 'content-type: application/json' -d '{
+ADA=$(pnpm -s dev:sign-in ada)
+
+curl -s -b "$ADA" localhost:3001/api/reports -H 'content-type: application/json' -d '{
   "unitId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
   "clientRequestId": "6f1d2a0e-7a53-4a0f-9d3e-2f6d0c1b7a11",
   "category": "plumbing",
@@ -57,12 +69,12 @@ curl -s localhost:3001/api/reports -H 'content-type: application/json' -d '{
 Or describe it in your own words first:
 
 ```bash
-CONVERSATION=$(curl -s localhost:3001/api/conversations -H 'content-type: application/json' -d '{
+CONVERSATION=$(curl -s -b "$ADA" localhost:3001/api/conversations -H 'content-type: application/json' -d '{
   "unitId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
   "safety": { "gas_smell": false, "flooding": false, "no_heat": false, "door_not_locking": false, "fire_or_electrical": false }
 }' | sed 's/.*"id":"\([^"]*\)".*/\1/')
 
-curl -s "localhost:3001/api/conversations/$CONVERSATION/turns" -H 'content-type: application/json' -d '{
+curl -s -b "$ADA" "localhost:3001/api/conversations/$CONVERSATION/turns" -H 'content-type: application/json' -d '{
   "clientMessageId": "0b0f3c52-6f0e-4b52-9a7e-3a3c1f1f2d01",
   "text": "The kitchen tap drips"
 }'
@@ -71,6 +83,8 @@ curl -s "localhost:3001/api/conversations/$CONVERSATION/turns" -H 'content-type:
 The answers come from a mock model and start with `[mock]`. To use Claude on Amazon Bedrock, sign in with the AWS CLI and start the server with `AI_PROVIDER=bedrock pnpm dev`. Bedrock charges per token.
 
 ## API
+
+Every route except the last two needs a sign-in and answers 401 without one. For something that belongs to somebody else the answer is 404.
 
 | Method and path | Does | Answers |
 |---|---|---|
@@ -83,19 +97,28 @@ The answers come from a mock model and start with `[mock]`. To use Claude on Ama
 | `PUT` to the upload link | The photo goes straight to the storage | 200, 403, 412 |
 | `POST /api/conversations/:id/photos/:photoId/complete` | Checks what arrived. Only then does the photo count | 200, 409, 415, 422, 503 |
 | `POST /api/conversations/:id/photos/:photoId/reading` | Reads the photo and proposes a text for the next message | 200, 409, 422, 503 |
-| `GET /api/tickets/:id/photos` | The photos of a ticket, with links for five minutes (staff preview only) | 200, 403 |
+| `GET /api/tickets/:id/photos` | The photos of a ticket, with links for five minutes. Managers, and vendors with a booked visit | 200 |
 | `POST /api/reports` | Reports a problem | 201 stored, 200 retry, 409 possible duplicate |
-| `GET /api/tickets/:id` | Ticket with deadlines, reports and history | 200 |
+| `GET /api/tickets/:id` | Ticket with deadlines, reports and history. Tenants read only their own words | 200 |
 | `GET /api/tickets/:id/visit` | The booked visit, or the times to choose from | 200 |
 | `PUT /api/tickets/:id/visit/hold` | Holds one time for five minutes. Another one replaces it | 200, 409 taken, not on offer, already booked or closed |
 | `POST /api/tickets/:id/visit` | Books the time that is held | 201 booked, 200 retry, 409 hold ended, already booked or closed |
 | `GET /api/tickets/:id/visit/calendar` | The visit as a calendar file | 200, 404 |
-| `GET /api/tickets/:id/brief?audience=manager` or `vendor` | Facts for this audience and a summary of all reports. Needs `STAFF_PREVIEW=true` until there is a sign-in | 200, 403 |
-| `PATCH /api/tickets/:id` | Closes a ticket as `resolved` or `cancelled` | 200, 409 already closed |
+| `GET /api/tickets/:id/brief` | Facts and a summary of all reports. The account decides whether it is the brief for a manager or for a vendor | 200 |
+| `PATCH /api/tickets/:id` | A manager closes a ticket as `resolved` or `cancelled` | 200, 409 already closed |
 | `GET /api/health` | Is the process alive? | 200 |
 | `GET /api/status` | Can it reach the database? | 200, 503 |
 
 After a 409 `possible_duplicate`, send the report again with `"sameAs"` set to an open ticket id, or to `"none"` for a different problem. Errors use RFC 9457 problem details.
+
+## Real identity providers
+
+Any two OpenID Connect providers work: one for tenants, one for staff. Set `TENANTS_ISSUER`, `TENANTS_CLIENT_ID`, `TENANTS_CLIENT_SECRET` and the same three for `STAFF_`, and register these addresses with them:
+
+- `https://<your app>/api/auth/callback/tenants`
+- `https://<your app>/api/auth/callback/staff`
+
+`STAFF_ROLE_CLAIM` names the claim that holds `manager` or `vendor`. Outside development the server does not start without these settings.
 
 ## Tests
 

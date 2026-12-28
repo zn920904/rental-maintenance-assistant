@@ -17,6 +17,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx --conditions=react-server scripts/seed.ts",
+    "dev:sign-in": "tsx scripts/dev-sign-in.ts",
     "photos:clean": "tsx --conditions=react-server scripts/clean-photos.ts",
     "prepare": "git config core.hooksPath .githooks || true"
   },
@@ -29,7 +30,9 @@
     "ai": "^7.1.20",
     "aws4fetch": "1.0.20",
     "drizzle-orm": "^0.45.4",
+    "jose": "^6.3.1",
     "next": "16.5.3",
+    "next-auth": "5.0.0-beta.32",
     "pg": "^8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",

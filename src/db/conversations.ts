@@ -10,7 +10,7 @@ import { conversationMessages as messages, conversations, properties, units } fr
 
 export type StoredMessage = typeof messages.$inferSelect;
 
-export async function createConversation(input: { unitId: string; safety: SafetyAnswers }) {
+export async function createConversation(input: { unitId: string; userId: string; safety: SafetyAnswers }) {
   const { jurisdiction, timeZone } = await getHome(input.unitId); // 404 for an unknown unit
   const [created] = await db().insert(conversations).values(input).returning({ id: conversations.id });
   return { ...created, home: { jurisdiction, timeZone } };

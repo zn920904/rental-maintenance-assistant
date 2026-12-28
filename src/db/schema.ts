@@ -82,6 +82,25 @@ export const appliances = pgTable(
   (table) => [uniqueIndex("appliances_unit_serial_uq").on(table.unitId, table.serial)],
 );
 
+// Which homes, properties and companies belong to a person. The person is only an id here:
+// "tenants:" or "staff:" and the subject at that identity provider.
+export const memberships = pgTable(
+  "memberships",
+  {
+    id: id(),
+    userId: text("user_id").notNull(),
+    unitId: uuid("unit_id").references(() => units.id, { onDelete: "cascade" }),
+    propertyId: uuid("property_id").references(() => properties.id, { onDelete: "cascade" }),
+    vendorId: uuid("vendor_id").references((): AnyPgColumn => vendors.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    uniqueIndex("memberships_unit_uq").on(table.userId, table.unitId),
+    uniqueIndex("memberships_property_uq").on(table.userId, table.propertyId),
+    uniqueIndex("memberships_vendor_uq").on(table.userId, table.vendorId),
+    check("memberships_one_thing", sql`num_nonnulls(${table.unitId}, ${table.propertyId}, ${table.vendorId}) = 1`),
+  ],
+);
+
 // One problem that needs one repair.
 export const tickets = pgTable(
   "tickets",
@@ -111,6 +130,8 @@ export const conversations = pgTable("conversations", {
   unitId: uuid("unit_id")
     .notNull()
     .references(() => units.id),
+  // Empty for conversations from before there was a sign-in. Nobody can open those.
+  userId: text("user_id"),
   safety: jsonb("safety").$type<SafetyAnswers>().notNull(),
   status: conversationStatus("status").notNull().default("open"),
   // Which request may answer now, and until when
@@ -214,6 +235,8 @@ export const reports = pgTable(
       .notNull()
       .references(() => units.id),
     conversationId: uuid("conversation_id").references(() => conversations.id, { onDelete: "set null" }),
+    // Who sent it. Empty for reports from before there was a sign-in.
+    userId: text("user_id"),
     clientRequestId: uuid("client_request_id").notNull(),
     // Hash of the request, to tell a retry from a reused id.
     fingerprint: text("fingerprint").notNull(),

@@ -1,3 +1,4 @@
+import { signedIn } from "@/auth/signed-in";
 import { createHash } from "node:crypto";
 import { AiCallError, toAiCallError } from "@/ai/errors";
 import { imageTokens } from "@/ai/image-tokens";
@@ -6,6 +7,7 @@ import { askAboutPhoto, checkPhoto, PHOTO_PROMPT } from "@/ai/photo";
 import { appliancesOf, countReadings, findReading, getOpenPhoto, saveReading } from "@/db/photos";
 import { CancelledError } from "@/domain/errors";
 import { MAX_IMAGE_BYTES } from "@/domain/image";
+import { requireConversation } from "@/db/access";
 import { onlyAllow, route } from "@/http/handler";
 import { idFrom } from "@/http/input";
 import { Problem } from "@/http/problem";
@@ -18,8 +20,11 @@ const MAX_READINGS = 10;
 
 // Reads a stored photo and proposes a text for the next message.
 export const POST = route(async (req, ctx: Ctx, requestId) => {
+  const user = await signedIn();
   const { conversationId, photoId } = await ctx.params;
-  const { conversation, photo } = await getOpenPhoto(idFrom(conversationId, "conversation"), idFrom(photoId, "photo"));
+  const id = idFrom(conversationId, "conversation");
+  await requireConversation(user, id);
+  const { conversation, photo } = await getOpenPhoto(id, idFrom(photoId, "photo"));
   const { type, width, height, sha256, storageKey } = photo;
   if (!sha256) throw new Problem("upload_missing", "complete the upload first");
 

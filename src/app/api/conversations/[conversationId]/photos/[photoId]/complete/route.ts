@@ -1,6 +1,8 @@
+import { signedIn } from "@/auth/signed-in";
 import { createHash } from "node:crypto";
 import { getOpenPhoto, markStored } from "@/db/photos";
 import { MAX_IMAGE_BYTES } from "@/domain/image";
+import { requireConversation } from "@/db/access";
 import { onlyAllow, route } from "@/http/handler";
 import { checkUpload } from "@/http/image";
 import { idFrom } from "@/http/input";
@@ -11,8 +13,11 @@ type Ctx = RouteContext<"/api/conversations/[conversationId]/photos/[photoId]/co
 
 // Reads the upload back and checks it. Only then does the photo count.
 export const POST = route(async (_req, ctx: Ctx) => {
+  const user = await signedIn();
   const { conversationId, photoId } = await ctx.params;
-  const { photo } = await getOpenPhoto(idFrom(conversationId, "conversation"), idFrom(photoId, "photo"));
+  const id = idFrom(conversationId, "conversation");
+  await requireConversation(user, id);
+  const { photo } = await getOpenPhoto(id, idFrom(photoId, "photo"));
   const answer = () => Response.json({ id: photo.id, status: "stored" });
   if (photo.status === "stored") return answer();
 

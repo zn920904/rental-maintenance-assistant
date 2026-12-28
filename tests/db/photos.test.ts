@@ -8,7 +8,6 @@ import { appliances, photoReadings, photos } from "@/db/schema";
 import { StorageUnavailableError } from "@/domain/errors";
 import { submitReport } from "@/db/tickets";
 import { GET as ticketPhotos } from "@/app/api/tickets/[ticketId]/photos/route";
-import * as config from "@/config/env";
 import { removeUnusedPhotos } from "@/db/photos";
 import { photoStore } from "@/storage/store";
 import { awsError, fakeBedrock, jsonAnswer } from "../unit/fake-bedrock";
@@ -16,6 +15,7 @@ import {
   announcement, announcePhoto, completePhoto, open, photo, put, readStored, sendPhoto, startConversation, storePhoto, takeTurn,
 } from "./conversations";
 import { newUnit, reportFor } from "./homes";
+import { MANAGER, signInAs } from "./users";
 
 const EMPTY = { readable: true, summary: null, danger: null, brand: null, model: null, serial: null, errorCode: null };
 const DISHWASHER = { name: "Dishwasher", brand: "Brightwell", model: "BW-D300", serial: "BW24-01783" };
@@ -230,7 +230,7 @@ describe("an upload", () => {
 
 describe("photos of a report", () => {
   const listed = async (ticketId: string) => {
-    vi.spyOn(config, "env").mockReturnValue({ ...config.env(), STAFF_PREVIEW: true });
+    signInAs(MANAGER);
     return ticketPhotos(new Request("http://test.local"), { params: Promise.resolve({ ticketId }) });
   };
 
@@ -256,9 +256,10 @@ describe("photos of a report", () => {
   });
 
   test("staff only", async () => {
-    const res = await ticketPhotos(new Request("http://test.local"), { params: Promise.resolve({ ticketId: randomUUID() }) });
-    expect(await codeOf(res)).toEqual([403, "sign_in_required"]);
-    expect((await listed(randomUUID())).status).toBe(404);
+    const { ticketId } = await submitReport(reportFor(await newUnit()));
+    const res = await ticketPhotos(new Request("http://test.local"), { params: Promise.resolve({ ticketId }) });
+    expect(await codeOf(res)).toEqual([404, "not_found"]); // the tenant of this home
+    expect((await listed(ticketId)).status).toBe(200);
   });
 
   test("old photos that no report used are deleted with their files", async () => {

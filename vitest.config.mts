@@ -9,6 +9,8 @@ export default defineConfig({
   },
   test: {
     setupFiles: ["./tests/load-env.ts"],
+    // It imports "next/server" without the file ending, which only a bundler finds.
+    server: { deps: { inline: ["next-auth"] } },
     projects: [
       { extends: true, test: { name: "unit", include: ["tests/unit/**/*.test.ts"] } },
       {
@@ -26,12 +28,13 @@ export default defineConfig({
           name: "db",
           include: ["tests/db/**/*.test.ts"],
           globalSetup: ["./tests/db/prepare-database.ts"],
+          setupFiles: ["./tests/db/setup.ts"],
         },
       },
     ],
     coverage: {
       provider: "v8",
-      include: ["src/{ai,browser,config,db,domain,http,report,visit}/**"],
+      include: ["src/{ai,auth,browser,config,db,dev-idp,domain,http,report,visit}/**"],
       reporter: ["text", "html"],
     },
   },

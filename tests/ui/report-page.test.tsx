@@ -189,6 +189,18 @@ describe("when something goes wrong", () => {
     expect(screen.getAllByText("The tap drips")).toHaveLength(1);
   });
 
+  test("a tenant whose sign-in ended signs in elsewhere and goes on, and nothing is lost", async () => {
+    const user = await say("The tap drips", [problem(401, "sign_in_required"), answer(DRAFT)]);
+    const link = await screen.findByRole("link", { name: "Sign in" });
+    expect([link.getAttribute("href"), link.getAttribute("target")]).toEqual(["/sign-in", "_blank"]);
+    await user.click(button("Try again"));
+    routes[SEND] = [problem(401, "sign_in_required"), json(REPORTED, 201)];
+    await user.click(await screen.findByRole("button", { name: "Send report" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("You are signed out");
+    await user.click(button("Send report"));
+    await screen.findByText("Your report was sent");
+  });
+
   test("a report that was not confirmed is sent again with the same id", async () => {
     const user = await say("The tap drips", [answer(DRAFT)]);
     routes[SEND] = [problem(503, "x"), json(REPORTED)];

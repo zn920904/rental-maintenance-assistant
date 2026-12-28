@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type Dispatch } from "react";
+import { ProblemText } from "@/browser/problem-text";
 import { ROOMS } from "@/domain/rooms";
 import { CATEGORIES, TRIGGERS, type Category, type Trigger } from "@/domain/types";
 import { VisitPicker } from "@/visit/visit-picker";
@@ -108,7 +109,7 @@ function Safety({ state, dispatch }: { state: Extract<ReportState, { step: "safe
           ))}
         </fieldset>
       ))}
-      {!starting && state.problem && <p role="alert">{state.problem}</p>}
+      {!starting && state.problem && <p role="alert"><ProblemText message={state.problem} /></p>}
       <button type="submit" className="primary" data-focus disabled={starting || !allAnswered(state.answers)}>
         {!starting && state.problem ? "Try again" : "Continue"}
       </button>
@@ -146,7 +147,7 @@ function Conversation({ state, dispatch }: { state: Chat } & Send) {
       )}
       {problem && (
         <div role="alert">
-          <p>{problem.message}</p>
+          <p><ProblemText message={problem.message} /></p>
           {problem.kind === "retryable" && (
             <button type="button" data-focus onClick={() => dispatch({ type: "RETRY" })}>
               Try again
@@ -275,7 +276,7 @@ function Form({ state, dispatch, timeZone }: { state: Review; timeZone: string }
           </label>
         </fieldset>
       )}
-      {problem && <p role="alert">{problem}</p>}
+      {problem && <p role="alert"><ProblemText message={problem} /></p>}
       <button type="submit" className="primary" data-focus={problem ? true : undefined} disabled={!canSubmit(state)}>
         {emergency ? "Send emergency report" : "Send report"}
       </button>

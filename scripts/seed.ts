@@ -24,9 +24,20 @@ const VENDORS = [
   { id: "c3333333-3333-4333-8333-333333333333", name: "Vulcan Home Services", jurisdiction: "US-AL", trades: ["plumbing", "heating", "lock", "electrical", "appliance"] },
 ] as const;
 
+// The invented people of src/dev-idp/users.ts
+const [CALIFORNIA, ALABAMA] = HOMES;
+const MEMBERSHIPS = [
+  { userId: "tenants:ada", unitId: ALABAMA.unit.id },
+  { userId: "tenants:cleo", unitId: ALABAMA.unit.id },
+  { userId: "tenants:bo", unitId: CALIFORNIA.unit.id },
+  { userId: "staff:maya", propertyId: ALABAMA.property.id },
+  { userId: "staff:omar", propertyId: CALIFORNIA.property.id },
+  { userId: "staff:vic", vendorId: VENDORS[1].id },
+];
+
 async function main() {
   const { db } = await import("@/db/client");
-  const { appliances, properties, units, vendors } = await import("@/db/schema");
+  const { appliances, memberships, properties, units, vendors } = await import("@/db/schema");
   for (const { property, unit, appliance } of HOMES) {
     await db().insert(properties).values(property).onConflictDoNothing();
     await db().insert(units).values({ ...unit, propertyId: property.id }).onConflictDoNothing();
@@ -37,6 +48,8 @@ async function main() {
     await db().insert(vendors).values({ ...vendor, trades: [...trades] }).onConflictDoNothing();
   }
   console.log(`${VENDORS.length} vendors`);
+  await db().insert(memberships).values(MEMBERSHIPS).onConflictDoNothing();
+  console.log(`${MEMBERSHIPS.length} memberships`);
   await db().$client.end(); // otherwise the script waits for the idle timeout
 }
 
