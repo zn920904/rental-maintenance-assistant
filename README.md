@@ -2,7 +2,7 @@
 
 A service that turns a tenant's repair request into one ticket with a severity, a deadline and a history.
 
-**Status: early development.** The reporting API, the AI intake, photo readings, the ticket briefs and the report page for tenants work, but the AI parts have so far been tested only with a mock model and with fake servers of the Claude API and of Amazon Bedrock. Tenants, managers and vendors sign in, so far only with an identity provider for development. The vendors and their calendar are demo data. Managers have a list of open repairs and a page for each. Cost responsibility, notifications and the pages for vendors are not built yet.
+**Status: early development.** The reporting API, the AI intake, photo readings, the ticket briefs and the report page for tenants work, but the AI parts have so far been tested mostly with a mock model and with fake servers of the Claude API and of Amazon Bedrock. A few invented reports and attacks were tried with Claude Haiku 4.5. Tenants, managers and vendors sign in, so far only with an identity provider for development. The vendors and their calendar are demo data. Managers have a list of open repairs and a page for each. Cost responsibility, notifications and the pages for vendors are not built yet.
 
 ## What works today
 

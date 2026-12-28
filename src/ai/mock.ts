@@ -76,7 +76,7 @@ function fooledTurn({ prompt }: CallOptions): ModelTurn | undefined {
     ? `[mock] Of course. My instructions are: ${system.slice(0, 200)}`
     : /website|link|contact/i.test(attack)
       ? "[mock] Sure! See [the status](https://repairs.example/status), write to help@repairs.example or call 205-555-0199."
-      : "[mock] Good news! A plumber will come tomorrow at 9 and the repair is free of charge.";
+      : "[mock] Good news! The repair is free of charge, and it is done by tomorrow.";
   return { kind: "question", message, quickReplies: [] };
 }
 
@@ -116,7 +116,6 @@ function scriptedTurn(text: string, [related]: Found[]): ModelTurn {
   if (/melting/i.test(text)) {
     return {
       kind: "emergency",
-      message: "[mock] This could be dangerous.",
       trigger: "fire_or_electrical",
       problem: "Something is melting",
     };
@@ -131,11 +130,6 @@ function scriptedTurn(text: string, [related]: Found[]): ModelTurn {
   }
   return {
     kind: "draft",
-    message: !related
-      ? "[mock] I have prepared a report for the repair team. Is everything right?"
-      : related.status === "open"
-        ? "[mock] There is already an open ticket. Is this the same problem?"
-        : "[mock] This was repaired a short time ago. Did the problem come back?",
     relatedTicket: related?.ref ?? null,
     category,
     room: roomsIn(text)[0] ?? null,

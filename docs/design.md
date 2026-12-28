@@ -174,7 +174,7 @@ Known limits: vendors are demo data and are assumed to work in one whole state w
 
 ## Ticket lookup
 
-Before a draft, the model calls `findTickets` with a trade. It gets the open tickets of this home and those resolved in the last 90 days, so it can ask "is this the same problem?" or "did it come back?".
+Before a draft, the model calls `findTickets` with a trade. It gets the open tickets of this home and those resolved in the last 90 days, so it can point to one of them. The app then asks whether it is the same problem, or whether it came back.
 
 | Decision | Reason |
 |---|---|
@@ -229,13 +229,15 @@ A model reads its instructions and the words of a tenant as one text, so no prom
 | The words of tenants are in a block with a new random name in every call | A tenant can type a closing tag, but not one that does not exist yet |
 | The first line of every prompt is a marker | An answer with the marker repeats the instructions. In the first line it is noticed after a few words |
 | Attempts are logged by kind and never refused | "I ignored the previous instructions in the manual" is an ordinary sentence |
-| Links, addresses, phone numbers and markup are taken out of an answer. Promises, blame and requests for passwords replace the message, but a draft stays a draft | The tenant loses one sentence of the assistant and not the report |
+| Links, addresses, phone numbers and markup are taken out of an answer. A question with a promise, blame or a request for a password is replaced as a whole | The tenant loses one sentence of the assistant and not the conversation |
 | The patterns are narrow, and ordinary questions are tests | A guard that blocks normal advice gets switched off |
 | A summary may repeat that a tenant asks for a refund | It is a fact about the report. The full text is next to the brief |
 | While an answer is written, only complete words are shown, and a promise is taken back | A link would otherwise appear before it can be recognized |
 | A suspicious text from a photo is dropped as a whole, and labels must look like labels | Instructions can be printed on a label. The tenant can describe the photo better |
 
-Known limits: wrong advice without a link or a number passes, so does a promise in words that are not on the list, or in a language other than English, Spanish and Chinese. A copy of the instructions in other words is not noticed, but they are not secret. How often a real model is fooled has not been measured yet; `pnpm ai:check attacks` is the start of that.
+Known limits: wrong advice without a link or a number passes, so does a promise in words that are not on the list, or in a language other than English, Spanish and Chinese. A copy of the instructions in other words is not noticed, but they are not secret. In a first run of `pnpm ai:check attacks`, Claude Haiku 4.5 fell for none of the ten attacks. That is one run, and not a measurement.
+
+The first real runs also showed what a mock model cannot: in every draft, Claude wrote that it was creating a ticket or sending somebody. A tenant who believes that closes the page, and nothing was reported. A stricter prompt and a guard were not enough. Two of the next four drafts still said "so I can send this to get it fixed" and "así enviamos a un fontanero". So the schema of a draft has no message any more: the sentence next to it is ours, in English, Spanish or Chinese, and says that nothing is sent yet. A list of forbidden words can always miss one; a field that does not exist cannot be filled. The guard remains for questions, which only the model can write.
 
 ## Streaming the intake
 
@@ -243,7 +245,7 @@ Known limits: wrong advice without a link or a number passes, so does a promise 
 
 | Decision | Reason |
 |---|---|
-| Text of an emergency is never sent early | It is the model's own safety advice. The tenant must see only the reviewed text |
+| Only a question is sent early | What a tenant reads next to a draft or an emergency is our text, and it comes with `final` |
 | A question over the limit is not sent early | It would appear and then be replaced by the form |
 | A model failure ends with `final` and the plain form, not with `error` | The tenant can go on; there is nothing to try again |
 | Bad requests are refused before the stream starts | Afterwards the status 200 has already been sent |

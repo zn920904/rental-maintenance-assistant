@@ -49,7 +49,7 @@ describe("rules that no prompt may break", () => {
 
   test("only the intake may look up tickets, and it must do so before a draft", () => {
     expect(PROMPTS.tenant_intake.text).toContain("Before a draft, call findTickets");
-    expect(PROMPTS.tenant_intake.text).toContain("Never say that a ticket exists unless you found it");
+    expect(PROMPTS.tenant_intake.text).toContain("or that a ticket exists");
     expect(PROMPTS.vendor_brief.text).not.toContain("findTickets");
     expect(FIND_TICKETS.description).toContain("before you answer with a draft");
   });

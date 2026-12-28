@@ -20,7 +20,7 @@ const events = async (res: Response) =>
     });
 
 test("growing text, then the same result as the JSON route", async () => {
-  const text = "The kitchen tap drips";
+  const text = "It is broken";
   const all = await events(await say(text));
   const partials = all.filter((e) => e.event === "partial").map((e) => e.data.message);
   expect(partials.length).toBeGreaterThan(2);
@@ -56,7 +56,7 @@ test("a tenant who leaves is one info line, not a warning or an error", async ()
   const info = vi.spyOn(console, "info").mockImplementation(() => {});
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
-  const res = await say("The kitchen tap drips");
+  const res = await say("It is broken");
   const reader = res.body!.getReader();
   await reader.read();
   await reader.cancel();
@@ -70,7 +70,7 @@ test("a tenant who leaves is one info line, not a warning or an error", async ()
     return new Promise<Response>(() => {});
   });
   vi.spyOn(model, "getChatModel").mockResolvedValue(chat);
-  const answer = await takeTurn(await startConversation(), "The kitchen tap drips", { signal: client.signal });
+  const answer = await takeTurn(await startConversation(), "It is broken", { signal: client.signal });
   expect(answer.status).toBe(499);
   expect(warn).not.toHaveBeenCalled();
   expect(error).not.toHaveBeenCalled();

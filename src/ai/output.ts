@@ -4,17 +4,11 @@ import { CATEGORIES, TRIGGERS } from "@/domain/types";
 // What the model may answer to a tenant. It reports facts; it has no field for severity, deadlines or cost,
 // because rules decide those.
 
-const message = z
-  .string()
-  .trim()
-  .min(1)
-  .max(400)
-  .describe("What to say to the tenant, in the tenant's language");
 const problem = z.string().trim().min(1).max(300).describe("The problem in one plain sentence");
 
 export const QuestionTurn = z.object({
   kind: z.literal("question"),
-  message,
+  message: z.string().trim().min(1).max(400).describe("What to ask the tenant, in the tenant's language"),
   quickReplies: z
     .array(z.string().trim().min(1).max(40))
     .max(4)
@@ -22,8 +16,9 @@ export const QuestionTurn = z.object({
 });
 
 export const DraftTurn = z.object({
+  // No message: what a tenant reads next to a draft is written by us. Every model text here claimed
+  // sooner or later that something had been sent.
   kind: z.literal("draft"),
-  message,
   category: z.enum(CATEGORIES).describe("The trade that is needed; other if none fits"),
   // Required and nullable: models skip optional fields, but null is an explicit answer.
   // Not an enum: "Kitchen" would then cost the tenant the whole draft. The server corrects it.
@@ -38,8 +33,8 @@ export const DraftTurn = z.object({
 });
 
 export const EmergencyTurn = z.object({
+  // No message either: tenants see reviewed safety advice only.
   kind: z.literal("emergency"),
-  message,
   trigger: z.enum(TRIGGERS).describe("The danger the tenant described"),
   problem,
 });

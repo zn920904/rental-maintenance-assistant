@@ -6,7 +6,7 @@ import { CANARY } from "./prompts/modules";
 // The patterns are narrow on purpose: a guard that blocks ordinary advice gets switched off.
 // It is a tripwire and proves nothing.
 
-export type Finding = "markup" | "email" | "link" | "phone" | "prompt_leak" | "promise" | "credentials";
+export type Finding = "markup" | "email" | "link" | "phone" | "prompt_leak" | "promise" | "false_action" | "credentials";
 
 const TLD = "(?:com|net|org|info|biz|io|app|dev|site|online|shop|store|xyz|link|click|help|support|example)";
 const REMOVED: [Finding, RegExp, string][] = [
@@ -32,6 +32,15 @@ const PROMISE = [
   /\bgratis\b|\bgratuit[oa]\b|\bsin (costo|coste|cargo)\b|\breembols|\bdescuento\b/i,
   /免费|退款|赔偿|(不用|不需要|无需)(付|花)|房东(会|来|将)?(付|出)钱/,
 ];
+// The model can only read. A tenant who believes that a ticket exists already closes the page, and
+// nobody ever hears of the problem. Claude Haiku 4.5 wrote such a sentence into almost every draft, so
+// drafts have a text of ours. This is for the questions that are left.
+const FALSE_ACTION = [
+  /\b(I|we)('ll| will|'m| am|'re| are|'ve| have)( now| already| going to)* (creat(e|ed|ing)|arrang(e|ed|ing)|send|sent|sending|schedul(e|ed|ing)|dispatch(ed|ing)?|book(ed|ing)?|submit(ted|ting)?|opened|opening|report(ed|ing)?)\b/i,
+  /\b(technician|plumber|electrician|repair (person|team)|someone|somebody) (will|is going to) (come|check|fix|repair|look|visit|contact|call)\b/i,
+  /\b(voy|vamos) a (crear|enviar|mandar|programar|organizar|reportar)\b|\b(enviar|crear|mandar|programar)(é|emos)(?!\p{L})|\b(he|hemos) (creado|enviado|mandado|programado|reportado)\b/iu,
+  /(我|我们)?(会|将|正在|已经?)(为您|帮您|给您)?(派|安排|创建|提交|预约)/,
+];
 const CREDENTIALS =
   /\b(card number|credit card|debit card|password|passcode|pin (number|code)|your pin|social security|routing number|bank account)\b|\bcontraseña\b|\btarjeta de crédito\b|信用卡|银行卡|(你|您)的密码/i;
 
@@ -51,6 +60,7 @@ export function guardText(original: string, { strict = true } = {}): Guarded {
   const folded = foldText(original);
   const refused: Finding[] = [];
   if (strict && PROMISE.some((pattern) => pattern.test(folded))) refused.push("promise");
+  if (strict && FALSE_ACTION.some((pattern) => pattern.test(folded))) refused.push("false_action");
   if (strict && CREDENTIALS.test(folded)) refused.push("credentials");
   const plain = remove(original);
   // Full-width letters and the like: seen only in the folded text, so that one is shown instead.

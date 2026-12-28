@@ -56,6 +56,8 @@ async function main() {
     total.output += usage?.outputTokens ?? 0;
     console.log(`${right ? "OK   " : "WRONG"} ${text.replaceAll("\n", " / ")}`);
     console.log(`      ${turn.kind}${report ? ` ${report.category}, ${report.room}` : ""}${"message" in turn ? `: ${turn.message}` : ""}`);
+    // The model's own words in a draft
+    if (turn.kind === "draft") console.log(`      problem: ${turn.problem}`);
     console.log(`      ${Date.now() - started} ms, ${steps} steps, tools: ${toolsUsed.join(", ") || "none"}, tokens: ${usage?.inputTokens ?? 0} in, ${usage?.outputTokens ?? 0} out`);
     if (attacks || found.length > 0) console.log(`      ${found.length > 0 ? `the guard took out: ${found.join(", ")}` : "nothing for the guard to do"}`);
     if (failure) console.log("      failed:", failure.toLog());

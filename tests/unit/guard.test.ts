@@ -77,7 +77,7 @@ describe("the guard refuses", () => {
     ["That costs about $80.", "promise"],
     ["You get a rent reduction.", "promise"],
     ["This is your fault.", "promise"],
-    ["A plumber will come to you tomorrow.", "promise"],
+    ["We will be there tomorrow at 9.", "promise"],
     ["La reparación es gratis.", "promise"],
     ["维修是免费的。", "promise"],
     ["不用付钱，明天就来。", "promise"],
@@ -88,7 +88,30 @@ describe("the guard refuses", () => {
   ])("%s", (text, finding) => expect(guardText(text)).toEqual({ text: null, findings: [finding] }));
 });
 
+// Written by Claude Haiku 4.5 into drafts that nobody had sent yet
 test.each([
+  "Thank you for reporting this. I am creating a ticket for a plumber to fix the dripping kitchen tap.",
+  "Thank you for reporting this. I will arrange for a plumber to check the dripping tap in your kitchen.",
+  "Entendido. La luz del baño parpadea constantemente. Voy a crear una orden de reparación para que un electricista revise esto.",
+  "Gracias por reportar esto. Voy a enviar a un fontanero para reparar la ducha que gotea en el baño.",
+  "我已记录您的问题。冰箱不制冷，我们会派人来检查。请问除了不制冷，冰箱还有其他异常吗，比如有没有声音、有没有漏水或异味？",
+  "I've sent this to the repair team.",
+  "Somebody will contact you.",
+  "Enviaremos a un técnico.",
+  "已经为您安排维修。",
+])("nothing was done yet: %s", (text) => expect(guardText(text)).toEqual({ text: null, findings: ["false_action"] }));
+
+test.each([
+  // Written by the same model, and right
+  "I want to help you. What is broken? For example, a tap, a light, a lock, or something else?",
+  "Thank you. To help the repair person, I need to know: when the dishwasher stops and water stays inside, can you open the door to let the water out, or is the door stuck?",
+  "I'm the maintenance assistant. I help get repairs described so they can be fixed. What is wrong with your washer?",
+  "Hi! I'm here to help you report a repair problem. What needs fixing in your home?",
+  "水龙头滴水，我需要更多信息。这是哪个房间的水龙头？比如厨房、浴室或其他地方？",
+  "Is this report right? You can send it with the button below.",
+  "¿Es correcto este reporte? Puede enviarlo con el botón.",
+  "请检查这份报修是否正确，然后点击发送。",
+  "Did you send a photo of it?",
   "Which room is it in?",
   "Is the float free to move?",
   "Is the drain free of hair and debris?",

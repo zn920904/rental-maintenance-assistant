@@ -15,7 +15,8 @@ type Sent = {
 };
 
 const KEY = "sk-ant-not-a-real-key";
-const DRAFT = { kind: "draft", message: "Is this right?", category: "plumbing", room: "kitchen", problem: "The tap drips", relatedTicket: null };
+const QUESTION = { kind: "question", message: "Which room is it in?", quickReplies: [] };
+const DRAFT = { kind: "draft", category: "plumbing", room: "kitchen", problem: "The tap drips", relatedTicket: null };
 const SAFE = { gas_smell: false, flooding: false, no_heat: false, door_not_locking: false, fire_or_electrical: false };
 
 const usage = { input_tokens: 900, output_tokens: 70 };
@@ -70,7 +71,7 @@ test("a lookup, then a draft, and the cost of both", async () => {
 });
 
 test("the answer can arrive word by word", async () => {
-  const pieces = JSON.stringify({ turn: DRAFT }).match(/.{1,6}/g)!;
+  const pieces = JSON.stringify({ turn: QUESTION }).match(/.{1,6}/g)!;
   const texts: string[] = [];
   const answer = () =>
     stream([
@@ -82,7 +83,7 @@ test("the answer can arrive word by word", async () => {
       { type: "message_stop" },
     ]);
   const { turn, sent } = await run(answer, { onText: (text) => texts.push(text), mode: "outputFormat" });
-  expect(turn.kind).toBe("draft");
+  expect(turn.kind).toBe("question");
   expect(sent[0].body.stream).toBe(true);
   expect(sent[0].body.output_config).toBeDefined();
   expect(texts.length).toBeGreaterThan(1);

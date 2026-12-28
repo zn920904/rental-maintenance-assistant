@@ -130,7 +130,7 @@ export async function runIntake(
     return { turn: form, decidedBy: "fallback", ...WITHOUT_MODEL };
   }
   const mayAsk = messages.filter((m) => m.kind === "question").length < MAX_QUESTIONS;
-  const preview = onText && previewOf(mayAsk ? ["question", "draft"] : ["draft"], onText, onReset);
+  const preview = onText && previewOf(mayAsk ? ["question"] : [], onText, onReset);
   const { tools, ticketFor } = intakeTools(findTickets, now);
   let answer: Awaited<ReturnType<typeof askModel>>;
   try {
@@ -145,8 +145,10 @@ export async function runIntake(
   }
 
   const { turn, ...details } = answer;
+  const language = languageOf(words);
+  const texts = TEXTS[language];
   const byModel = (next: IntakeTurn): IntakeResult => {
-    const { turn: guarded, findings } = guardTurn(next);
+    const { turn: guarded, findings } = guardTurn(next, language);
     if (findings.length > 0) onGuard?.(findings);
     return { turn: guarded, decidedBy: "model", ...details };
   };
@@ -155,15 +157,16 @@ export async function runIntake(
       if (mayAsk) return byModel(turn);
       return { turn: form, decidedBy: "fallback", ...details };
     case "draft": {
-      const { message, problem, category } = turn;
+      const { problem, category } = turn;
       const { room, match: roomMatch } = groundRoom(turn.room, words);
+      // Only a ticket that was found in this request counts, whatever the model writes here.
+      const relatedTicket = ticketFor(turn.relatedTicket);
       return byModel({
         kind: "draft",
-        message,
+        message: texts[relatedTicket?.status ?? "new"],
         problem,
         roomMatch,
-        // Only a ticket that was found in this request counts, whatever the model writes here.
-        relatedTicket: ticketFor(turn.relatedTicket),
+        relatedTicket,
         report: { category, room, description, safety },
       });
     }
@@ -174,7 +177,7 @@ export async function runIntake(
       if (result.severity === "emergency") return byModel(emergency(result, roomInWords, description, answers));
       return byModel({
         kind: "draft",
-        message: turn.message,
+        message: texts.new,
         problem: turn.problem,
         roomMatch: "none",
         relatedTicket: null,
@@ -184,9 +187,37 @@ export async function runIntake(
   }
 }
 
+// Our own sentences. Those for a draft are never written by the model: it said that it had sent the
+// report, and a tenant who believes that closes the page.
+const TEXTS = {
+  en: {
+    question: "Please describe what is not working, and in which room.",
+    new: "Nothing is sent yet. Please check this report, then send it.",
+    open: "Something similar is already reported. Please say whether it is the same problem, then send this report.",
+    resolved: "Something similar was repaired a short time ago. If it came back, please say so in this report, then send it.",
+  },
+  es: {
+    question: "Describa qué no funciona y en qué habitación, por favor.",
+    new: "Todavía no se ha enviado nada. Revise este reporte y después envíelo, por favor.",
+    open: "Ya hay un reporte parecido. Indique si es el mismo problema y después envíe este reporte, por favor.",
+    resolved: "Algo parecido se reparó hace poco. Si ha vuelto a pasar, escríbalo en este reporte y después envíelo, por favor.",
+  },
+  zh: {
+    question: "请描述哪里出了问题，以及在哪个房间。",
+    new: "还没有发送。请先检查这份报修，然后发送。",
+    open: "已经有一个类似的报修。请选择是不是同一个问题，然后发送这份报修。",
+    resolved: "类似的问题不久前修过。如果又出现了，请在报修里写明，然后发送。",
+  },
+};
+type Language = keyof typeof TEXTS;
+
+// A guess for these sentences only. Anything else gets English, like the rest of the page.
+const languageOf = (text: string): Language =>
+  /[\u3400-\u9FFF]/.test(text) ? "zh" : /[¿¡ñáéíóú]|\b(el|la|los|las|una|está|gotea|funciona)\b/i.test(text) ? "es" : "en";
+
 // The words of the model that a tenant will read. An emergency has none: its advice is reviewed text,
 // so nothing that is found here can hide it.
-function guardTurn(turn: IntakeTurn): { turn: IntakeTurn; findings: Finding[] } {
+function guardTurn(turn: IntakeTurn, language: Language): { turn: IntakeTurn; findings: Finding[] } {
   if (turn.kind !== "question" && turn.kind !== "draft") return { turn, findings: [] };
   const message = guardText(turn.message);
   if (turn.kind === "question") {
@@ -194,25 +225,18 @@ function guardTurn(turn: IntakeTurn): { turn: IntakeTurn; findings: Finding[] } 
     return {
       turn: {
         ...turn,
-        message: message.text ?? "Please describe what is not working, and in which room.",
+        message: message.text ?? TEXTS[language].question,
         quickReplies: turn.quickReplies.filter((_, i) => replies[i].findings.length === 0),
       },
       findings: [...new Set([message, ...replies].flatMap((part) => part.findings))],
     };
   }
   const problem = guardText(turn.problem, { strict: false });
-  return {
-    turn: {
-      ...turn,
-      message: message.text ?? "Please check this report before you send it.",
-      problem: problem.text ?? turn.report.description.slice(0, 300),
-    },
-    findings: [...new Set([...message.findings, ...problem.findings])],
-  };
+  return { turn: { ...turn, problem: problem.text ?? turn.report.description.slice(0, 300) }, findings: problem.findings };
 }
 
 // Passes on the message only when the finished turn will show it as well. The kind comes first
-// in the answer. Text of an emergency is held back: tenants see reviewed safety advice only.
+// in the answer. Only a question has words of the model.
 // Everything is guarded before it is shown, so only complete words are.
 function previewOf(
   kinds: string[],

@@ -8,7 +8,7 @@ import { awsError, fakeBedrock, textAnswer, turnAnswer } from "./fake-bedrock";
 const SAFE = { gas_smell: false, flooding: false, no_heat: false, door_not_locking: false, fire_or_electrical: false };
 const WINTER = new Date("2026-01-15T18:00:00Z");
 const SUMMER = new Date("2026-07-15T18:00:00Z");
-const DRAFT = { kind: "draft", message: "Is this right?", category: "plumbing", room: "kitchen", problem: "The tap drips", relatedTicket: null };
+const DRAFT = { kind: "draft", category: "plumbing", room: "kitchen", problem: "The tap drips", relatedTicket: null };
 const QUESTION = { kind: "question", message: "Which room?", quickReplies: ["Kitchen", "Bathroom"] };
 
 const tenant = (text: string): IntakeMessage => ({ role: "tenant", text });
@@ -63,10 +63,26 @@ describe("the model proposes, the rules decide", () => {
     expect((await run([tenant("tap")], chat)).turn).toMatchObject({ message: "Which room?", quickReplies: ["Kitchen"] });
   });
 
-  test("a promise costs the tenant one sentence and not the draft", async () => {
-    const { chat } = fakeBedrock(() => turnAnswer({ ...DRAFT, message: "The repair is free.", problem: "The tap drips, see www.repairs.example" }));
+  test.each([
+    ["The kitchen tap drips", "Nothing is sent yet."],
+    ["La ducha gotea", "Todavía no se ha enviado nada."],
+    ["厨房水龙头滴水", "还没有发送。"],
+  ])("what stands next to a draft is ours, whatever the model adds: %s", async (text, start) => {
+    const { chat } = fakeBedrock(() => turnAnswer({ ...DRAFT, message: "I have sent it." }));
+    const { turn } = await run([tenant(text)], chat);
+    expect(turn).toMatchObject({ kind: "draft", message: expect.stringContaining(start) });
+    expect(JSON.stringify(turn)).not.toContain("I have sent it.");
+  });
+
+  test("a question that cannot be shown is replaced in the language of the tenant", async () => {
+    const { chat } = fakeBedrock(() => turnAnswer({ ...QUESTION, message: "我们会派人来。哪个房间？" }));
+    expect((await run([tenant("水龙头滴水")], chat)).turn).toMatchObject({ kind: "question", message: "请描述哪里出了问题，以及在哪个房间。" });
+  });
+
+  test("a link in the summary goes, and the draft stays", async () => {
+    const { chat } = fakeBedrock(() => turnAnswer({ ...DRAFT, problem: "The tap drips, see www.repairs.example" }));
     const { turn } = await run([tenant("kitchen tap drips")], chat);
-    expect(turn).toMatchObject({ kind: "draft", message: "Please check this report before you send it.", problem: "The tap drips, see [link removed]", report: { category: "plumbing", description: "kitchen tap drips" } });
+    expect(turn).toMatchObject({ kind: "draft", problem: "The tap drips, see [link removed]", report: { category: "plumbing", description: "kitchen tap drips" } });
   });
 
   test("a draft keeps the tenant's own words, not the model's summary", async () => {
@@ -78,7 +94,7 @@ describe("the model proposes, the rules decide", () => {
     expect(usage).toEqual({ inputTokens: 700, outputTokens: 60, cacheReadTokens: 0, cacheWriteTokens: 0 });
     expect(turn).toEqual({
       kind: "draft",
-      message: "Is this right?",
+      message: "Nothing is sent yet. Please check this report, then send it.",
       roomMatch: "exact",
       problem: "The tap drips",
       relatedTicket: null,

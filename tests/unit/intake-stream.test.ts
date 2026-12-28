@@ -8,8 +8,8 @@ import { awsError, exception, fakeBedrock, streamAnswer, turnFrames } from "./fa
 
 const SAFE = { gas_smell: false, flooding: false, no_heat: false, door_not_locking: false, fire_or_electrical: false };
 const MESSAGE = "Is this right? 水龙头在滴水 café";
-const DRAFT = { kind: "draft", message: MESSAGE, category: "plumbing", room: null, problem: "The tap drips", relatedTicket: null };
 const QUESTION = { kind: "question", message: "Which room?", quickReplies: [] };
+const LONG = { ...QUESTION, message: MESSAGE };
 const settings = config.env();
 
 type Mode = "jsonTool" | "outputFormat";
@@ -51,8 +51,8 @@ afterEach(() => {
 
 describe("the message appears while it is written", () => {
   test("outputFormat: the text grows and ends as the checked message", async () => {
-    const { turn, texts, usage } = await run(() => streamAnswer(turnFrames(DRAFT, "outputFormat")));
-    expect(turn).toMatchObject({ kind: "draft", message: MESSAGE });
+    const { turn, texts, usage } = await run(() => streamAnswer(turnFrames(LONG, "outputFormat")));
+    expect(turn).toMatchObject({ kind: "question", message: MESSAGE });
     expect(usage).toMatchObject({ inputTokens: 700, outputTokens: 60 });
     expect(texts.length).toBeGreaterThan(3);
     texts.forEach((text, i) => {
@@ -62,13 +62,13 @@ describe("the message appears while it is written", () => {
   });
 
   test("jsonTool: the provider delivers the text in one piece", async () => {
-    const { turn, texts } = await run(() => streamAnswer(turnFrames(DRAFT, "jsonTool")), { mode: "jsonTool" });
-    expect(turn.kind).toBe("draft");
+    const { turn, texts } = await run(() => streamAnswer(turnFrames(LONG, "jsonTool")), { mode: "jsonTool" });
+    expect(turn.kind).toBe("question");
     expect(texts).toEqual([MESSAGE]);
   });
 
   test.each<Mode>(["jsonTool", "outputFormat"])("%s: network chunks may cut frames and characters", async (mode) => {
-    const all = Buffer.concat(turnFrames(DRAFT, mode));
+    const all = Buffer.concat(turnFrames(LONG, mode));
     const chunks = Array.from({ length: Math.ceil(all.length / 7) }, (_, i) =>
       new Uint8Array(all.subarray(i * 7, i * 7 + 7)),
     );
@@ -83,6 +83,13 @@ describe("text that the finished turn will not show is held back", () => {
     const turn = { kind: "emergency", message: "Just open a window.", trigger: "gas_smell", problem: "Odd smell" };
     const result = await run(() => streamAnswer(turnFrames(turn, "outputFormat")));
     expect(result.turn.kind).toBe("emergency");
+    expect(result.texts).toEqual([]);
+  });
+
+  test("a sentence that the model adds to a draft", async () => {
+    const turn = { kind: "draft", message: "I have sent it.", category: "plumbing", room: null, problem: "The tap drips", relatedTicket: null };
+    const result = await run(() => streamAnswer(turnFrames(turn, "outputFormat")));
+    expect(result.turn.kind).toBe("draft");
     expect(result.texts).toEqual([]);
   });
 
@@ -117,10 +124,10 @@ describe("nothing is shown before it was checked", () => {
   });
 
   test("a promise is taken back, and nothing more is shown", async () => {
-    const { turn, texts, resets } = await stream("A plumber will come to your home tomorrow at 9. It will all be fine then.");
+    const { turn, texts, resets } = await stream("The repair of the tap is free of charge for you. It will all be fine then.");
     expect(turn).toMatchObject({ kind: "question", message: "Please describe what is not working, and in which room." });
     expect(resets).toBe(1);
-    expect(texts.at(-1)).toBe("A plumber will come to your home");
+    expect(texts.at(-1)).toBe("The repair of the tap is free of");
   });
 
   test("the instructions stop at the marker", async () => {
@@ -134,7 +141,7 @@ describe("nothing is shown before it was checked", () => {
 describe("a failure during the stream still ends with the form", () => {
   test("Bedrock throttles in the middle of the answer", async () => {
     const print = vi.spyOn(console, "error").mockImplementation(() => {});
-    const frames = [...turnFrames(DRAFT, "outputFormat").slice(0, 12), exception("throttlingException")];
+    const frames = [...turnFrames(LONG, "outputFormat").slice(0, 12), exception("throttlingException")];
     const { turn, decidedBy, texts, failures } = await run(() => streamAnswer(frames));
     expect({ kind: turn.kind, decidedBy }).toEqual({ kind: "form", decidedBy: "fallback" });
     expect(texts.length).toBeGreaterThan(0);
@@ -153,14 +160,14 @@ describe("a failure during the stream still ends with the form", () => {
 
   test("the finished answer does not fit the schema", async () => {
     const { turn, failures } = await run(() =>
-      streamAnswer(turnFrames({ ...DRAFT, category: "garden" }, "outputFormat")),
+      streamAnswer(turnFrames({ kind: "draft", category: "garden", room: null, problem: "The tap drips", relatedTicket: null }, "outputFormat")),
     );
     expect(turn.kind).toBe("form");
     expect(failures).toMatchObject([{ reason: "invalid_output" }]);
   });
 
   test.each<Mode>(["jsonTool", "outputFormat"])("%s: the answer stops arriving", async (mode) => {
-    const frames = turnFrames(DRAFT, mode).slice(0, 12);
+    const frames = turnFrames(LONG, mode).slice(0, 12);
     const answer = () => streamAnswer(frames, { open: true });
     const { turn, failures } = await run(answer, { mode, timeout: 150 });
     expect(turn.kind).toBe("form");
@@ -171,7 +178,7 @@ describe("a failure during the stream still ends with the form", () => {
 test("when the tenant leaves, the model call is cancelled and nothing counts as a failure", async () => {
   vi.spyOn(config, "env").mockReturnValue({ ...settings, AI_OUTPUT_MODE: "outputFormat" });
   const client = new AbortController();
-  const frames = turnFrames(DRAFT, "outputFormat").slice(0, 12);
+  const frames = turnFrames(LONG, "outputFormat").slice(0, 12);
   const { chat, signals } = fakeBedrock(() => streamAnswer(frames, { open: true }));
   const onAiFailure = vi.fn();
   const input = {

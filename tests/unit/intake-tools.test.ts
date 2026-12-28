@@ -11,9 +11,9 @@ const OPEN: RelatedTicket = { id: "id-open", status: "open", rooms: ["kitchen"],
 const REPAIRED: RelatedTicket = { id: "id-done", status: "resolved", rooms: [], openedAt: daysAgo(30), closedAt: daysAgo(20) };
 const settings = config.env();
 
-const draft = (relatedTicket: string | null, message = "Is this the same problem?") => ({
+const question = (message: string) => ({ kind: "question", message, quickReplies: [] });
+const draft = (relatedTicket: string | null) => ({
   kind: "draft",
-  message,
   category: "plumbing",
   room: null,
   problem: "The tap drips",
@@ -63,6 +63,15 @@ describe("a lookup, then the answer", () => {
       // Both calls are paid for.
       usage: { inputTokens: 1400, outputTokens: 120 },
     });
+  });
+
+  test.each([
+    ["T1", /already reported/],
+    ["T2", /repaired a short time ago/],
+    [null, /^Nothing is sent yet/],
+  ])("our sentence fits the ticket %s", async (ref, message) => {
+    const { result } = await run((n) => (n === 1 ? lookup() : turnAnswer(draft(ref))));
+    expect(result.turn).toMatchObject({ message: expect.stringMatching(message) });
   });
 
   test("the model sees short names and days, but no ids", async () => {
@@ -128,8 +137,8 @@ test("streaming: text written before a lookup is taken back", async () => {
     (n) =>
       streamAnswer(
         n === 1
-          ? textThenToolFrames(draft(null, "I will send somebody"), "findTickets", { category: "plumbing" })
-          : turnFrames(draft("T1"), "outputFormat"),
+          ? textThenToolFrames(question("I will have a look"), "findTickets", { category: "plumbing" })
+          : turnFrames(question("Which room?"), "outputFormat"),
       ),
     [OPEN],
     true,
@@ -138,9 +147,9 @@ test("streaming: text written before a lookup is taken back", async () => {
   expect(reset).toBeGreaterThan(0);
   expect(events[reset - 1]).toMatch(/^I will/);
   expect(events.filter((e) => e === "RESET")).toHaveLength(1);
-  expect(events.at(-1)).toBe("Is this the same problem?");
+  expect(events.at(-1)).toBe("Which room?");
   expect(result).toMatchObject({
-    turn: { relatedTicket: OPEN },
+    turn: { kind: "question" },
     steps: 2,
     toolsUsed: ["findTickets"],
     usage: { inputTokens: 1400, outputTokens: 120 },
@@ -149,9 +158,9 @@ test("streaming: text written before a lookup is taken back", async () => {
 
 test("streaming: a lookup without any text needs no reset", async () => {
   const { events } = await run(
-    (n) => streamAnswer(n === 1 ? textThenToolFrames({}, "findTickets", { category: "plumbing" }) : turnFrames(draft(null), "jsonTool")),
+    (n) => streamAnswer(n === 1 ? textThenToolFrames({}, "findTickets", { category: "plumbing" }) : turnFrames(question("Which room?"), "jsonTool")),
     [],
     true,
   );
-  expect(events).toEqual(["Is this the same problem?"]);
+  expect(events).toEqual(["Which room?"]);
 });
