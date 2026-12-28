@@ -1,8 +1,9 @@
 import "server-only";
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { exportJWK, generateKeyPair, SignJWT, type CryptoKey, type JWK } from "jose";
 import type { Realm } from "@/auth/identity";
 import { env, type Env } from "@/config/env";
+import { sameText } from "@/http/client-credentials";
 import { DEV_USERS } from "./users";
 
 // A small OpenID Connect provider for development. It speaks the real protocol, but "signing in"
@@ -85,16 +86,6 @@ export function grantCode(realm: Realm, params: URLSearchParams, issuer: string,
   if (params.has("state")) back.searchParams.set("state", params.get("state")!);
   back.searchParams.set("iss", issuer);
   return back.href;
-}
-
-const sameText = (a: string, b: string) => {
-  const [x, y] = [a, b].map((text) => createHash("sha256").update(text).digest());
-  return timingSafeEqual(x, y);
-};
-
-export function isClient(authorization: string | null) {
-  const expected = Buffer.from(`${DEV_CLIENT.id}:${DEV_CLIENT.secret}`).toString("base64");
-  return sameText(authorization ?? "", `Basic ${expected}`);
 }
 
 // Exchanges a code for an ID token, or returns null

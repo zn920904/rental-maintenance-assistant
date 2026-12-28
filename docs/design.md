@@ -2,7 +2,7 @@
 
 | Part | Status |
 |---|---|
-| Emergency rules, deadlines, duplicate handling, ticket history, AI intake with stored conversations, photos, ticket briefs, report page, booking a visit, sign-in and access control | Implemented |
+| Emergency rules, deadlines, duplicate handling, ticket history, AI intake with stored conversations, photos, ticket briefs, report page, booking a visit, sign-in and access control, links from the resident portal | Implemented |
 | Cost responsibility | Planned |
 | Calendars of real vendors, notifications and escalation, pages for managers and vendors, Salesforce | Planned |
 
@@ -22,7 +22,7 @@ A **report** is one message from a tenant. A **ticket** is one problem that need
 
 | # | Step | Layers |
 |---|---|---|
-| 1 | The tenant opens the app from the resident portal. A single-use code is exchanged for a session; the URL carries no personal data. | frontend, identity, fast state |
+| 1 | The tenant opens the app from the resident portal. A single-use code is exchanged for a session; the URL carries no personal data. | frontend, identity, app data |
 | 2 | The tenant answers five yes/no safety questions, then describes the problem. | frontend |
 | 3 | Emergency rules run on the answers and the text. A match skips the model: show safety instructions, open an emergency work order, page the manager. | app data, integration |
 | 4 | Photos upload to a private quarantine bucket. A worker re-encodes them without metadata and only then makes them readable. | files, integration |
@@ -300,6 +300,26 @@ Two OpenID Connect providers, one for tenants and one for staff, through Auth.js
 In development, `/api/dev-idp` is a small provider that speaks the real protocol with invented people and no passwords. It does not exist in a production build, nor when `APP_ENV` is not `development`, and there is no way back to it if the real settings are missing.
 
 Known limits: a real provider has not been connected yet. A role that is taken away counts only with the next sign-in. There are no limits on how often somebody may ask. Tenancies have no dates, so a new tenant can see that there were tickets before, but not what was written.
+
+## Links from the resident portal
+
+The portal knows its tenant already. Its server sends the subject, the name and perhaps the home to `POST /api/handoff` and gets a link with a token. Opening the link asks "Continue as Ada L.?", and the click signs in.
+
+| Decision | Reason |
+|---|---|
+| Facts go from server to server, and the link has only a random token | An address ends up in histories, logs and screenshots, and anybody can edit it |
+| The portal cannot say which kind of user it means. A request with a role is refused | It can speak only for tenants, whoever holds its secret |
+| The token is stored as a hash, with the short name and an end after two minutes | Whoever reads the table cannot use it |
+| It is used up by one `UPDATE … WHERE spent_at IS NULL … RETURNING` | With a read first and a write later, several requests would get in |
+| Tokens are in Postgres, not in Redis | One statement is enough here, and there is no second service to run |
+| Opening a link changes nothing | Mail scanners and previews open links before people do |
+| The page names the account and waits for a click, and says who is signed in already | Otherwise somebody could send a link of their own account and read what the victim reports in it |
+| What the page shows comes from the database, never from the address | A made-up error with a "Try again" button could hide whose account it is |
+| The link has no destination. The server derives it from the home that the portal named | An open redirect after a sign-in helps somebody who copies this site |
+| No page can be framed, and the page with the token sends only the name of the site as a referrer | Clicks cannot be steered, and other sites do not learn the token |
+| A used link is kept for a day and says that it was used | A tenant who sees this without having used it can tell the office. The log gets a line without the token |
+
+Known limits: whoever has the secret of the portal can open the app as any tenant. A stronger way is to send the tenant's own token from the identity provider and to check it here (RFC 8693). The web server in front of the app must not log the query of `/handoff`, or at least not keep it. There is no limit yet on how many links a portal may ask for.
 
 ## Who can see what
 

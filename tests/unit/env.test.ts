@@ -14,6 +14,8 @@ test.each([
   ["a missing identity provider in production", { DATABASE_URL, APP_ENV: "production" }, "TENANTS_ISSUER"],
   ["half an identity provider in development", { DATABASE_URL, STAFF_ISSUER: "https://id.example" }, "STAFF_CLIENT_ID"],
   ["the development secret in production", { DATABASE_URL, APP_ENV: "production" }, "AUTH_SECRET"],
+  ["the development secret of the portal in production", { DATABASE_URL, APP_ENV: "production", PORTAL_SECRET: "for-development-only-portal-secret" }, "PORTAL_SECRET"],
+  ["a short secret of the portal", { DATABASE_URL, PORTAL_SECRET: "short" }, "PORTAL_SECRET"],
   ["an address without https in production", { DATABASE_URL, APP_ENV: "production" }, "APP_URL"],
   ["a production build that does not say where it runs", { DATABASE_URL, NODE_ENV: "production" }, "APP_ENV"],
   [
@@ -30,4 +32,14 @@ test.each([
   ["a URL without postgres://", { DATABASE_URL: "localhost:5434" }, "DATABASE_URL"],
 ])("rejects %s", (_name, source, key) => {
   expect(() => parseEnv(source)).toThrow(key);
+});
+
+test("a server outside development has no portal unless a secret is set", () => {
+  expect(parseEnv({ DATABASE_URL }).PORTAL_SECRET).toBeDefined();
+  const id = (realm: string) => ({ [`${realm}_ISSUER`]: "https://id.example", [`${realm}_CLIENT_ID`]: "c", [`${realm}_CLIENT_SECRET`]: "s" });
+  const staging = {
+    DATABASE_URL, APP_ENV: "staging", APP_URL: "https://app.example", AUTH_SECRET: "x".repeat(32), AI_PROVIDER: "bedrock",
+    PHOTO_STORE: "s3", PHOTO_BUCKET: "b", ...id("TENANTS"), ...id("STAFF"),
+  };
+  expect(parseEnv(staging).PORTAL_SECRET).toBeUndefined();
 });

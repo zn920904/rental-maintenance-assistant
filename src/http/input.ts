@@ -61,6 +61,12 @@ export const ReportBody = z.object({
 export const HoldBody = z.object({ startsAt: z.iso.datetime({ offset: true }).transform((s) => new Date(s)) });
 export const VisitBody = z.object({ holdId: sameCaseId });
 
+// What the resident portal says about its user. Strict, so that a portal that sends more, such as
+// a role, gets an error and not a surprise.
+const oneLine = (max: number) =>
+  z.string().trim().min(1).max(max).refine((s) => !/\p{Cc}/u.test(s) && s.isWellFormed(), "contains control characters");
+export const HandoffBody = z.strictObject({ subject: oneLine(200), name: oneLine(200), unitId: sameCaseId.optional() });
+
 export const CloseTicketBody = z.object({ status: z.enum(["resolved", "cancelled"]) });
 
 // A malformed id cannot name anything, so answer 404 without a query.

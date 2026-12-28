@@ -18,6 +18,7 @@
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx --conditions=react-server scripts/seed.ts",
     "dev:sign-in": "tsx scripts/dev-sign-in.ts",
+    "portal:link": "tsx scripts/portal-link.ts",
     "photos:clean": "tsx --conditions=react-server scripts/clean-photos.ts",
     "prepare": "git config core.hooksPath .githooks || true"
   },

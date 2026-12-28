@@ -7,6 +7,7 @@ A service that turns a tenant's repair request into one ticket with a severity, 
 ## What works today
 
 - **Everybody sees only what is theirs.** Tenants reach their home, managers their properties and vendors the jobs they are booked for. Anything else is "not found". A test calls every API route without a sign-in, so a new one cannot be forgotten.
+- **A link never says who somebody is.** The resident portal can open the app for a tenant it has signed in. Its server gets a link with a random token that works once, for two minutes, and only after a click next to the tenant's name.
 - **Roommates share tickets, not words.** A conversation belongs to the person who wrote it.
 - **Emergencies are decided by rules, not by a model.** Five safety questions and keywords detect gas, fire and electrical danger, flooding, missing heat in the heating season and a door that does not lock.
 - **The model proposes, the rules decide.** The model turns a conversation into a question, a draft report or an emergency. It can raise an emergency but cannot set severity, deadlines or cost.
@@ -84,10 +85,12 @@ The answers come from a mock model and start with `[mock]`. To use Claude on Ama
 
 ## API
 
-Every route except the last two needs a sign-in and answers 401 without one. For something that belongs to somebody else the answer is 404.
+Every route except the first two and the last two needs a sign-in and answers 401 without one. For something that belongs to somebody else the answer is 404.
 
 | Method and path | Does | Answers |
 |---|---|---|
+| `GET /handoff?t=…` | Asks a tenant who comes from the resident portal to continue (HTML) | 200 |
+| `POST /api/handoff` | The server of the portal gets a link for one tenant. HTTP Basic, user `portal` | 201, 401, 404, 422 |
 | `GET /report/:unitId` | The report page for tenants (HTML) | 200, 404 |
 | `POST /api/conversations` | Starts a conversation about one problem. Returns safety advice if an answer means danger | 201 |
 | `GET /api/conversations/:id` | The conversation as the tenant saw it | 200 |
@@ -119,6 +122,16 @@ Any two OpenID Connect providers work: one for tenants, one for staff. Set `TENA
 - `https://<your app>/api/auth/callback/staff`
 
 `STAFF_ROLE_CLAIM` names the claim that holds `manager` or `vendor`. Outside development the server does not start without these settings.
+
+## Links from a resident portal
+
+In development, a script plays the server of the portal and prints the link that it would open:
+
+```bash
+pnpm -s portal:link ada bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb
+```
+
+A real portal sends `{"subject": "...", "name": "...", "unitId": "..."}` to `POST /api/handoff`, with the user `portal` and `PORTAL_SECRET` as the password. The subject must be the one that the identity provider for tenants uses, so that both ways lead to the same person. Outside development there are no links until `PORTAL_SECRET` is set.
 
 ## Tests
 

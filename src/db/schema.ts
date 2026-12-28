@@ -101,6 +101,16 @@ export const memberships = pgTable(
   ],
 );
 
+// Links from the resident portal. Only the hash of a token is kept, and only a short name.
+export const handoffs = pgTable("handoffs", {
+  tokenHash: text("token_hash").primaryKey(),
+  subject: text("subject").notNull(),
+  name: text("name").notNull(),
+  unitId: uuid("unit_id").references(() => units.id, { onDelete: "cascade" }),
+  expiresAt: instant("expires_at").notNull(),
+  spentAt: instant("spent_at"),
+});
+
 // One problem that needs one repair.
 export const tickets = pgTable(
   "tickets",

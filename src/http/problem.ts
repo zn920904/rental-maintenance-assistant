@@ -3,6 +3,7 @@
 const PROBLEMS = {
   malformed_body: [400, "Request body could not be read"],
   sign_in_required: [401, "Not signed in"],
+  client_unknown: [401, "Credentials missing or wrong"],
   link_refused: [403, "This link does not allow the request"],
   not_found: [404, "Resource not found"],
   method_not_allowed: [405, "Method not allowed"],

@@ -3,6 +3,8 @@ import * as z from "zod";
 
 const DEV_SECRET = "for-development-only-never-anywhere-else";
 
+const DEV_PORTAL_SECRET = "for-development-only-portal-secret";
+
 const EnvSchema = z
   .object({
     APP_ENV: z.enum(["development", "staging", "production"]).default("development"),
@@ -19,6 +21,9 @@ const EnvSchema = z
     STAFF_CLIENT_SECRET: z.string().optional(),
     // The claim of a staff token that holds "manager" or "vendor"
     STAFF_ROLE_CLAIM: z.string().default("role"),
+    // With this the resident portal proves that it is the portal. Whoever has it can open the app as
+    // any tenant. Without it, no links are given out.
+    PORTAL_SECRET: z.string().min(32).optional(),
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/, error: "must be a postgres:// URL" }),
     AI_PROVIDER: z.enum(["bedrock", "mock"]).default("mock"),
     AWS_REGION: z.string().min(1).default("us-west-2"),
@@ -50,6 +55,9 @@ const EnvSchema = z
     if (env.APP_ENV !== "development" && env.AUTH_SECRET === DEV_SECRET) {
       reject("AUTH_SECRET", `must be set when APP_ENV is ${env.APP_ENV}`);
     }
+    if (env.APP_ENV !== "development" && env.PORTAL_SECRET === DEV_PORTAL_SECRET) {
+      reject("PORTAL_SECRET", `must be another one when APP_ENV is ${env.APP_ENV}`);
+    }
     if (env.APP_ENV !== "development" && !env.APP_URL.startsWith("https:")) {
       reject("APP_URL", `must start with https: when APP_ENV is ${env.APP_ENV}`);
     }
@@ -62,7 +70,11 @@ const EnvSchema = z
     if (env.AI_PROVIDER === "bedrock" && geography && !env.AWS_REGION.startsWith(`${geography}-`)) {
       reject("BEDROCK_MODEL_ID", `a "${geography}." model can't be called from ${env.AWS_REGION}`);
     }
-  });
+  })
+  .transform((env) => ({
+    ...env,
+    PORTAL_SECRET: env.PORTAL_SECRET ?? (env.APP_ENV === "development" ? DEV_PORTAL_SECRET : undefined),
+  }));
 export type Env = z.infer<typeof EnvSchema>;
 
 export function parseEnv(source: Record<string, string | undefined>): Env {

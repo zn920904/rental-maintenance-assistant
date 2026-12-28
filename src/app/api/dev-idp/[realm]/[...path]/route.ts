@@ -2,16 +2,17 @@ import { REALMS } from "@/auth/identity";
 import { env } from "@/config/env";
 import { peoplePage, refusalPage } from "@/dev-idp/page";
 import {
+  DEV_CLIENT,
   devIdpEnabled,
   devIssuer,
   discovery,
   exchangeCode,
   grantCode,
-  isClient,
   publicKeys,
   redirectUri,
   refusalOf,
 } from "@/dev-idp/provider";
+import { hasCredentials } from "@/http/client-credentials";
 import { onlyAllow, route } from "@/http/handler";
 import { MAX_BODY_BYTES, readLimited } from "@/http/input";
 import { Problem } from "@/http/problem";
@@ -50,7 +51,7 @@ export const POST = route(async (req, ctx: Ctx) => {
     const back = refusalOf(form, redirect) ? null : grantCode(realm, form, issuer);
     return back ? new Response(null, { status: 303, headers: { Location: back } }) : refusalPage("this request is not valid");
   }
-  if (!isClient(req.headers.get("authorization"))) return Response.json({ error: "invalid_client" }, { status: 401, ...noStore });
+  if (!hasCredentials(req, DEV_CLIENT.id, DEV_CLIENT.secret)) return Response.json({ error: "invalid_client" }, { status: 401, ...noStore });
   const idToken = await exchangeCode(realm, form, issuer);
   if (!idToken) return Response.json({ error: "invalid_grant" }, { status: 400, ...noStore });
   // The protocol requires an access token, but it opens nothing here.

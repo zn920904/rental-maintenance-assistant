@@ -71,6 +71,13 @@
       "when": 1798407349831,
       "tag": "0009_memberships",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798417871908,
+      "tag": "0010_handoffs",
+      "breakpoints": true
     }
   ]
 }
