@@ -41,7 +41,7 @@ describe("without a sign-in", () => {
   test.each(files)("%s answers 401", async (file) => {
     signInAs(null);
     const methods = (await import(resolve("src/app/api", file))) as Record<string, (req: Request, ctx: unknown) => Promise<Response>>;
-    const params = Promise.resolve({ conversationId: randomUUID(), photoId: randomUUID(), ticketId: randomUUID() });
+    const params = Promise.resolve({ conversationId: randomUUID(), photoId: randomUUID(), ticketId: randomUUID(), offerId: randomUUID() });
     const statuses = await Promise.all(
       ["GET", "POST", "PUT", "PATCH", "DELETE"].map(async (method) => (await methods[method](new Request("http://test.local", { method }), { params })).status),
     );

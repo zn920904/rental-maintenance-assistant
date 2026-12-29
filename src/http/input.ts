@@ -67,10 +67,14 @@ const oneLine = (max: number) =>
   z.string().trim().min(1).max(max).refine((s) => !/\p{Cc}/u.test(s) && s.isWellFormed(), "contains control characters");
 export const HandoffBody = z.strictObject({ subject: oneLine(200), name: oneLine(200), unitId: sameCaseId.optional() });
 
+// The id names one click and is sent again unchanged on a retry.
+export const DispatchBody = z.object({ clientRequestId: sameCaseId });
+export const OfferAnswerBody = z.object({ accept: z.boolean() });
+
 export const CloseTicketBody = z.object({ status: z.enum(["resolved", "cancelled"]) });
 
 // A malformed id cannot name anything, so answer 404 without a query.
-export function idFrom(value: string, resource: "unit" | "ticket" | "conversation" | "photo") {
+export function idFrom(value: string, resource: "unit" | "ticket" | "conversation" | "photo" | "dispatch" | "offer") {
   if (!z.uuid().safeParse(value).success) throw new NotFoundError(resource);
   return value.toLowerCase();
 }

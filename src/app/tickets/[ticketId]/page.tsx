@@ -1,9 +1,11 @@
 import { orNotFound, userOf } from "@/app/load";
 import { Account } from "@/auth/account";
 import { requireTicket } from "@/db/access";
+import { findDispatch } from "@/db/dispatches";
 import { getHome } from "@/db/homes";
 import { conversationsOf, readsOf, SHARE_DAYS } from "@/db/shares";
 import { getTicket } from "@/db/tickets";
+import { SearchStatus } from "@/dispatch/search-status";
 import { formatTime } from "@/domain/format-time";
 import { ticketFor } from "@/domain/ticket-view";
 import { idFrom } from "@/http/input";
@@ -21,6 +23,7 @@ export default async function TicketPage({ params }: PageProps<"/tickets/[ticket
   const ticket = ticketFor(user, await getTicket(ticketId));
   const { name, unit, timeZone } = await getHome(ticket.unitId);
   const conversations = await conversationsOf(user, ticketId);
+  const run = await findDispatch(ticketId);
   const due = ticket.deadlines.find((d) => d.kind === "complete")?.dueAt;
   const open = ticket.status === "open";
   return (
@@ -47,6 +50,7 @@ export default async function TicketPage({ params }: PageProps<"/tickets/[ticket
             </>
           )}
         </dl>
+        <SearchStatus run={run} ticketId={ticketId} open={open} manager={user.role === "manager"} timeZone={timeZone} />
         <h2>{user.role === "manager" ? "Reports" : "What you reported"}</h2>
         {ticket.reports.length === 0 && <p>Somebody else in this home reported it.</p>}
         <ul>

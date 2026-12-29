@@ -1,7 +1,7 @@
 // Failures in the language of the business. HTTP status codes are chosen in src/http.
 
 export class NotFoundError extends Error {
-  constructor(readonly resource: "unit" | "ticket" | "conversation" | "photo" | "visit") {
+  constructor(readonly resource: "unit" | "ticket" | "conversation" | "photo" | "visit" | "dispatch" | "offer") {
     super(`${resource} not found`);
   }
 }
@@ -87,6 +87,12 @@ export class HoldExpiredError extends Error {
 export class AlreadyBookedError extends Error {
   constructor() {
     super("this ticket already has a visit");
+  }
+}
+
+export class OfferClosedError extends Error {
+  constructor() {
+    super("this job is not on offer to you any more");
   }
 }
 

@@ -12,6 +12,7 @@ import type { Room } from "@/domain/rooms";
 import { triage, type SafetyAnswers, type Triage } from "@/domain/triage";
 import { isMoreSevere, TRIGGERS, type Category, type Jurisdiction } from "@/domain/types";
 import { db, type Tx } from "./client";
+import { startForEmergency, stopDispatch } from "./dispatches";
 import { conversations, photos, properties, reports, ticketDeadlines, ticketEvents, tickets, units } from "./schema";
 import { cancelVisits } from "./visits";
 
@@ -163,6 +164,8 @@ async function openTicket(
     .returning({ id: tickets.id });
   await saveDeadlines(tx, ticket.id, deadlinesFor(unit.jurisdiction, result.severity, now));
   await tx.insert(ticketEvents).values({ ticketId: ticket.id, type: "opened", occurredAt: now });
+  // In the same transaction: there is no emergency without a search, and no search without a ticket.
+  if (result.severity === "emergency") await startForEmergency(tx, ticket.id);
   return ticket.id;
 }
 
@@ -196,6 +199,7 @@ async function reportAgain(
       occurredAt: now,
     });
   }
+  if (result.severity === "emergency") await startForEmergency(tx, ticket.id);
   return ticket.id;
 }
 
@@ -281,6 +285,7 @@ export async function closeTicket(
         .insert(ticketEvents)
         .values({ ticketId, type: "closed", detail: status, occurredAt: now });
       await cancelVisits(tx, ticketId, now);
+      await stopDispatch(tx, ticketId, "ticket closed");
       return;
     }
     const [current] = await tx

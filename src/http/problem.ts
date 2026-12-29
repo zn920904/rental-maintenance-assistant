@@ -18,6 +18,7 @@ const PROBLEMS = {
   window_not_offered: [409, "That time is not on offer"],
   hold_expired: [409, "The time is not held any more"],
   already_booked: [409, "The visit is already booked"],
+  offer_closed: [409, "The offer has ended"],
   upload_missing: [409, "The photo was not uploaded"],
   photo_limit: [409, "Too many photos in this conversation"],
   already_uploaded: [412, "This link was already used"],

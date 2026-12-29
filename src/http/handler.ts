@@ -9,6 +9,7 @@ import {
   HoldExpiredError,
   NotFoundError,
   NotShareableError,
+  OfferClosedError,
   PossibleDuplicateError,
   RequestIdReusedError,
   StorageUnavailableError,
@@ -69,6 +70,7 @@ function toProblem(err: unknown) {
   if (err instanceof WindowNotOfferedError) return new Problem("window_not_offered", err.message);
   if (err instanceof HoldExpiredError) return new Problem("hold_expired", err.message);
   if (err instanceof AlreadyBookedError) return new Problem("already_booked", err.message);
+  if (err instanceof OfferClosedError) return new Problem("offer_closed", err.message);
   if (err instanceof RequestIdReusedError) return new Problem("request_id_reused", err.message);
   if (err instanceof PossibleDuplicateError) {
     return new Problem(

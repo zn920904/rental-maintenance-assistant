@@ -10,7 +10,8 @@ import {
 } from "@/domain/errors";
 import { offeredWindows } from "@/domain/visits";
 import { db, type Tx } from "./client";
-import { properties, ticketDeadlines, ticketEvents, tickets, units, vendors, visits } from "./schema";
+import { stopDispatch } from "./dispatches";
+import { dispatches, properties, ticketDeadlines, ticketEvents, tickets, units, vendors, visits } from "./schema";
 
 const HOLD_MINUTES = 5;
 const inFiveMinutes = sql`now() + make_interval(mins => ${HOLD_MINUTES})`;
@@ -29,6 +30,8 @@ const ticketOf = (tx: Tx | ReturnType<typeof db>, ticketId: string) =>
       timeZone: properties.timeZone,
       home: properties.name,
       unit: units.label,
+      // The company that took the job, if there is one
+      assigned: sql<string | null>`(select ${dispatches.vendorId} from ${dispatches} where ${dispatches.ticketId} = ${tickets.id} and ${dispatches.outcome} = 'accepted')`,
     })
     .from(tickets)
     .innerJoin(units, eq(units.id, tickets.unitId))
@@ -48,11 +51,11 @@ async function lockTicket(tx: Tx, ticketId: string) {
 const windowsFor = ({ status, severity, timeZone }: Ticket, now: Date) =>
   status === "open" && severity !== "emergency" ? offeredWindows(timeZone, now) : [];
 
-const vendorsFor = (tx: Tx | ReturnType<typeof db>, { category, jurisdiction }: Ticket) =>
+const vendorsFor = (tx: Tx | ReturnType<typeof db>, { category, jurisdiction, assigned }: Ticket) =>
   tx
     .select({ id: vendors.id })
     .from(vendors)
-    .where(and(arrayContains(vendors.trades, [category]), eq(vendors.jurisdiction, jurisdiction)))
+    .where(assigned ? eq(vendors.id, assigned) : and(arrayContains(vendors.trades, [category]), eq(vendors.jurisdiction, jurisdiction)))
     .orderBy(asc(vendors.id));
 
 // What the tenant can choose. A window is free if any vendor of the trade is free.
@@ -152,7 +155,7 @@ async function takeWindow(tx: Tx, ticketId: string, ticket: Ticket, window: { st
 // Turns a hold into a visit. The same hold can be confirmed again and gives the same visit.
 export async function confirmVisit(ticketId: string, holdId: string, now = new Date()) {
   return db().transaction(async (tx) => {
-    await lockTicket(tx, ticketId);
+    const { severity } = await lockTicket(tx, ticketId);
     const [earlier] = await tx.select(shown).from(visits).where(booked(ticketId));
     if (earlier?.id === holdId) return { visit: earlier, created: false };
     if (earlier) throw new AlreadyBookedError();
@@ -167,6 +170,8 @@ export async function confirmVisit(ticketId: string, holdId: string, now = new D
       .insert(ticketEvents)
       .values({ ticketId, type: "visit_booked", detail: visit.startsAt.toISOString(), occurredAt: now });
     await tx.update(tickets).set({ updatedAt: now }).where(eq(tickets.id, ticketId));
+    // Somebody comes, so nobody else has to be asked. An emergency does not wait for that day.
+    if (severity !== "emergency") await stopDispatch(tx, ticketId, "visit booked");
     return { visit, created: true };
   });
 }

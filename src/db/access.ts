@@ -1,11 +1,11 @@
 import "server-only";
-import { and, eq, exists, gt, sql, type SQL } from "drizzle-orm";
+import { and, eq, exists, gt, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Role, User } from "@/auth/identity";
 import { decide, type Action, type ConversationAction, type TicketAction, type Tie } from "@/auth/policy";
 import { ForbiddenError, NotFoundError } from "@/domain/errors";
 import { db } from "./client";
-import { accessLog, conversations, conversationShares, memberships, properties, reports, tickets, units, visits } from "./schema";
+import { accessLog, conversations, conversationShares, dispatches, memberships, properties, reports, tickets, units, visits } from "./schema";
 
 // How somebody is tied to a thing. The role comes from the identity provider, the homes, properties
 // and companies come from this database and are looked up for every request, so moving out counts at
@@ -91,19 +91,28 @@ function enforce(tie: Tie | null, action: Action, thing: "ticket" | "conversatio
 }
 
 // Tenants are tied to the tickets of their home, managers to those of their properties, and vendors
-// to the jobs they are booked for, until the ticket is closed.
+// to the jobs they took or are booked for, until the ticket is closed. An offer alone opens nothing.
 export const SCOPES: Record<Role, (user: User) => SQL | undefined> = {
   tenant: (user) => member(user, eq(memberships.unitId, tickets.unitId)),
   manager: (user) => member(user, eq(memberships.propertyId, units.propertyId)),
   vendor: (user) =>
     and(
       eq(tickets.status, "open"),
-      exists(
-        db()
-          .select({ one: sql`1` })
-          .from(visits)
-          .innerJoin(memberships, eq(memberships.vendorId, visits.vendorId))
-          .where(and(eq(visits.ticketId, tickets.id), eq(visits.status, "booked"), eq(memberships.userId, user.id))),
+      or(
+        exists(
+          db()
+            .select({ one: sql`1` })
+            .from(visits)
+            .innerJoin(memberships, eq(memberships.vendorId, visits.vendorId))
+            .where(and(eq(visits.ticketId, tickets.id), eq(visits.status, "booked"), eq(memberships.userId, user.id))),
+        ),
+        exists(
+          db()
+            .select({ one: sql`1` })
+            .from(dispatches)
+            .innerJoin(memberships, eq(memberships.vendorId, dispatches.vendorId))
+            .where(and(eq(dispatches.ticketId, tickets.id), eq(memberships.userId, user.id))),
+        ),
       ),
     ),
 };

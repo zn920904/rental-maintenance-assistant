@@ -1,7 +1,7 @@
 // Who may do what, as one table. How somebody is tied to a thing is looked up in src/db/access.ts,
 // never taken from the request.
 
-const TICKET_ACTIONS = ["ticket:read", "ticket:photos", "ticket:brief", "ticket:close", "visit:read", "visit:book"] as const;
+const TICKET_ACTIONS = ["ticket:read", "ticket:photos", "ticket:brief", "ticket:close", "ticket:dispatch", "visit:read", "visit:book"] as const;
 const CONVERSATION_ACTIONS = ["conversation:read", "conversation:write", "conversation:share"] as const;
 export type TicketAction = (typeof TICKET_ACTIONS)[number];
 export type ConversationAction = (typeof CONVERSATION_ACTIONS)[number];

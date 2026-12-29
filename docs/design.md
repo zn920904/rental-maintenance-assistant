@@ -312,6 +312,40 @@ The two statute rules are stored with `verified: false` until a person has compa
 
 - Escalation is an idempotent state change (`due_soon`, `overdue`), so a repeated scheduler event cannot page twice.
 
+## Finding a company
+
+Nobody came to an emergency before: it gets no visit window, and the ticket waited until a manager saw it. Now a search asks the companies of the trade one after another. An emergency starts it, and a manager can start it for any other open ticket.
+
+```
+summarize ──▶ offer ──▶ wait ──▶ accepted
+    │ ▲        ▲ │        │
+    └─┘ busy   │ │        ├─ no, or no answer in time ──▶ offer
+               │ └─ nobody left ──▶ nobody
+               └──────────┘        closed or booked ──▶ stopped, five failed tries ──▶ failed
+```
+
+A search can last for hours, and it needs a model and people. A request that waits for that is cut off by the first proxy that loses patience, and then the click is sent again. So the request only writes a row and answers 202. A worker does the rest, one step at a time.
+
+| Decision | Reason |
+|---|---|
+| The steps are rows in Postgres, not a workflow service | The search starts in the same transaction as its ticket, so neither exists without the other. With another service, that needs an outbox. Three steps do not need more, and everything can be tested on a laptop. A service such as AWS Step Functions pays off with more kinds of workflows or parallel branches |
+| Workers take a run with `FOR UPDATE SKIP LOCKED` and a lease | They do not wait for each other. When one dies, its lease ends and another one takes the step again |
+| Every result is written only with the id of the lease | A worker that was only slow cannot overwrite what happened since |
+| Whoever changes a run locks the ticket first | A yes, the end of the time and a closed ticket go one after another, in the same order, so they cannot block each other |
+| The time comes from the database | The clocks of several workers differ |
+| The click names the run. Another click joins the search that is going on | A repeated request and two managers must not ask a company twice |
+| Only a busy or slow model is asked again, after a random time below a limit that doubles | A wrong key stays wrong. Without chance, all runs that failed together would come back together |
+| Without a summary, the job is offered all the same. An emergency tries only once | The summary is a help, and water does not wait for it |
+| Tries are counted when a step is taken | A step that ends the whole process never reports a failure, and would be tried for ever |
+| Each company has 10 minutes, 2 hours or 8 hours, by severity | One that never answers must not hold up the repair. When a ticket becomes an emergency, an open offer gets shorter |
+| One company at a time, first those with the fewest open jobs | A company that says yes has the job. If all were asked together, most of them would say yes for nothing |
+| An offer names the property, but not the unit, and its text has no phone numbers | Companies that say no have read it too |
+| After a yes, the tenant can book only that company | Otherwise two companies would believe that the job is theirs |
+| A search that is due for two minutes without a worker counts as "no company found" | Nobody notices a process that is not running. The manager sees it on the start page |
+| Every step is written down, for managers only | It answers "why did nobody come?" |
+
+Known limits: nobody is notified yet, so a vendor has to look at the page, and ten minutes are short for that. A company that has the job is not told when the ticket becomes an emergency later, and cannot give the job back. Companies are asked at night too. Runs are kept for ever.
+
 ## Sign-in
 
 Two OpenID Connect providers, one for tenants and one for staff, through Auth.js: the authorization code flow with PKCE, state and nonce.
@@ -359,8 +393,8 @@ How somebody is tied to a thing is looked up in the database for every request. 
 | Tie | Allows |
 |---|---|
 | Household: tenants of the home | Read the ticket (only their own words), see and book the visit |
-| Manager of the property | Everything about the ticket |
-| Vendor with a booked visit, while the ticket is open | Photos and brief |
+| Manager of the property | Everything about the ticket, also the search for a company |
+| Vendor who took the job or has a booked visit, while the ticket is open | Photos and brief |
 | Author of a conversation | Read, write and share it |
 | Reader: a manager of the property whom the author lets read it | Read it |
 

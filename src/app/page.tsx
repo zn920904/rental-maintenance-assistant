@@ -3,14 +3,17 @@ import { redirect } from "next/navigation";
 import { Account } from "@/auth/account";
 import { currentUser } from "@/auth/session";
 import { homesOf } from "@/db/access";
+import { ticketsNeedingHelp } from "@/db/dispatches";
 import { openTicketsFor } from "@/db/shares";
+import { VendorJobs } from "@/dispatch/vendor-jobs";
 import { formatTime } from "@/domain/format-time";
 
-export default async function HomePage() {
+export default async function HomePage({ searchParams }: PageProps<"/">) {
   const user = await currentUser();
   if (!user) redirect("/sign-in");
   const homes = user.role === "tenant" ? await homesOf(user) : [];
   const repairs = await openTicketsFor(user);
+  const alone = user.role === "manager" ? await ticketsNeedingHelp(repairs.map((r) => r.id)) : new Set();
   return (
     <>
       <Account user={user} />
@@ -40,12 +43,13 @@ export default async function HomePage() {
                     {category}, {severity}
                   </Link>{" "}
                   · {name}, unit {unit} · {formatTime(openedAt, timeZone)}
+                  {alone.has(id) && <strong> · no company found</strong>}
                 </li>
               ))}
             </ul>
           </>
         )}
-        {user.role === "vendor" && <p>The pages for vendors are not built yet. The API works.</p>}
+        {user.role === "vendor" && <VendorJobs user={user} answered={(await searchParams).offer} />}
         {user.role === null && <p>Your account has no role here yet. Please ask your administrator.</p>}
       </main>
     </>

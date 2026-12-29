@@ -31,6 +31,7 @@ test.each([
     "PHOTO_STORE",
   ],
   ["a photo bucket without a name", { DATABASE_URL, PHOTO_STORE: "s3" }, "PHOTO_BUCKET"],
+  ["a fast clock in production", { DATABASE_URL, APP_ENV: "production", DISPATCH_TIME_SCALE: "0.01" }, "DISPATCH_TIME_SCALE"],
   ["a URL without postgres://", { DATABASE_URL: "localhost:5434" }, "DATABASE_URL"],
 ])("rejects %s", (_name, source, key) => {
   expect(() => parseEnv(source)).toThrow(key);

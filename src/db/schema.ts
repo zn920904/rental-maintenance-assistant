@@ -19,6 +19,7 @@ import type { IntakeResult } from "@/ai/intake";
 import type { BriefOutput, PhotoOutput } from "@/ai/output";
 import type { ConversationAction } from "@/auth/policy";
 import type { ImageType } from "@/domain/image";
+import { DISPATCH_OUTCOMES, DISPATCH_STEPS, OFFER_ANSWERS } from "@/domain/dispatch";
 import { ROOMS } from "@/domain/rooms";
 import type { SafetyAnswers } from "@/domain/triage";
 import * as t from "@/domain/types";
@@ -43,7 +44,12 @@ export const eventType = pgEnum("ticket_event_type", [
   "closed",
   "visit_booked",
   "visit_cancelled",
+  "vendor_accepted",
+  "vendor_not_found",
 ]);
+export const dispatchStep = pgEnum("dispatch_step", DISPATCH_STEPS);
+export const dispatchOutcome = pgEnum("dispatch_outcome", DISPATCH_OUTCOMES);
+export const offerAnswer = pgEnum("offer_answer", OFFER_ANSWERS);
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const instant = (name: string) => timestamp(name, { withTimezone: true });
@@ -318,6 +324,84 @@ export const visits = pgTable(
     index("visits_ticket_idx").on(table.ticketId),
     check("visits_only_holds_expire", sql`(${table.status} = 'held') = (${table.expiresAt} is not null)`),
   ],
+);
+
+// The search for a company that takes a job. The worker takes the runs whose time has come. A lease
+// says who works on one, so a worker that died is replaced and one that was only slow writes nothing.
+export const dispatches = pgTable(
+  "dispatches",
+  {
+    id: id(),
+    ticketId: uuid("ticket_id")
+      .notNull()
+      .references(() => tickets.id, { onDelete: "cascade" }),
+    // Names the click, so a click that is sent again is the same run.
+    requestId: uuid("request_id").notNull(),
+    // Empty if an emergency started it
+    startedBy: text("started_by"),
+    step: dispatchStep("step").notNull().default("summarize"),
+    outcome: dispatchOutcome("outcome"),
+    // When there is something to do
+    runAt: instant("run_at").notNull().defaultNow(),
+    // How often this step was taken
+    attempts: integer("attempts").notNull().default(0),
+    leaseId: uuid("lease_id"),
+    leaseUntil: instant("lease_until"),
+    // Without phone numbers and codes, because companies that decline read it too
+    summary: jsonb("summary").$type<BriefOutput>(),
+    vendorId: uuid("vendor_id").references(() => vendors.id),
+    startedAt: instant("started_at").notNull().defaultNow(),
+    endedAt: instant("ended_at"),
+  },
+  (table) => [
+    uniqueIndex("dispatches_request_uq").on(table.ticketId, table.requestId),
+    // Two companies must not both believe that the job is theirs.
+    uniqueIndex("dispatches_one_live_uq").on(table.ticketId).where(sql`${table.outcome} is null or ${table.outcome} = 'accepted'`),
+    index("dispatches_ready_idx").on(table.runAt).where(sql`${table.outcome} is null`),
+    check("dispatches_ended", sql`(${table.outcome} is null) = (${table.endedAt} is null)`),
+    check("dispatches_vendor", sql`(${table.outcome} is not distinct from 'accepted') = (${table.vendorId} is not null)`),
+  ],
+);
+
+// One company is asked at a time, and each of them once per run.
+export const dispatchOffers = pgTable(
+  "dispatch_offers",
+  {
+    id: id(),
+    dispatchId: uuid("dispatch_id")
+      .notNull()
+      .references(() => dispatches.id, { onDelete: "cascade" }),
+    vendorId: uuid("vendor_id")
+      .notNull()
+      .references(() => vendors.id),
+    offeredAt: instant("offered_at").notNull().defaultNow(),
+    expiresAt: instant("expires_at").notNull(),
+    answer: offerAnswer("answer"),
+    answeredAt: instant("answered_at"),
+    // Empty if time or a closed ticket answered
+    answeredBy: text("answered_by"),
+  },
+  (table) => [
+    uniqueIndex("dispatch_offers_vendor_uq").on(table.dispatchId, table.vendorId),
+    uniqueIndex("dispatch_offers_one_open_uq").on(table.dispatchId).where(sql`${table.answer} is null`),
+    index("dispatch_offers_open_idx").on(table.vendorId).where(sql`${table.answer} is null`),
+    check("dispatch_offers_answered", sql`(${table.answer} is null) = (${table.answeredAt} is null)`),
+  ],
+);
+
+// Every step of a run, append-only. It answers "why did nobody come?".
+export const dispatchLog = pgTable(
+  "dispatch_log",
+  {
+    seq: bigint("seq", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    dispatchId: uuid("dispatch_id")
+      .notNull()
+      .references(() => dispatches.id, { onDelete: "cascade" }),
+    what: text("what").notNull(),
+    detail: text("detail"),
+    occurredAt: instant("occurred_at").notNull().default(sql`clock_timestamp()`),
+  },
+  (table) => [index("dispatch_log_dispatch_idx").on(table.dispatchId, table.seq)],
 );
 
 // A copy of the rule that was in force, so later rule changes do not rewrite history.

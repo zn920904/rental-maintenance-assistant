@@ -2,7 +2,7 @@
 
 A service that turns a tenant's repair request into one ticket with a severity, a deadline and a history.
 
-**Status: early development.** The reporting API, the AI intake, photo readings, the ticket briefs and the report page for tenants work, but the AI parts have so far been tested mostly with a mock model and with fake servers of the Claude API and of Amazon Bedrock. A few invented reports and attacks were tried with Claude Haiku 4.5. Tenants, managers and vendors sign in, so far only with an identity provider for development. The vendors and their calendar are demo data. Managers have a list of open repairs and a page for each. Cost responsibility, notifications and the pages for vendors are not built yet.
+**Status: early development.** The reporting API, the AI intake, photo readings, the ticket briefs and the report page for tenants work, but the AI parts have so far been tested mostly with a mock model and with fake servers of the Claude API and of Amazon Bedrock. A few invented reports and attacks were tried with Claude Haiku 4.5. Tenants, managers and vendors sign in, so far only with an identity provider for development. The vendors and their calendar are demo data. Managers have a list of open repairs and a page for each, and vendors a page with the jobs they can take. Cost responsibility and notifications are not built yet, so a vendor has to look at that page.
 
 ## What works today
 
@@ -25,6 +25,9 @@ A service that turns a tenant's repair request into one ticket with a severity, 
 - **8:00 means 8:00 at the home.** Times follow the clock of the home through daylight saving and holidays. A phone in another time zone shows its own time as an addition.
 - **Words of a tenant are not instructions.** The model gets them in a block with a name that nobody can guess, and it has no tool that changes anything. Everything it says is checked before a person sees it: links and phone numbers are taken out, and promises of money or appointments are replaced. Safety advice never comes from the model, so nothing can hide it.
 - **A tenant who leaves stops the model call.** The intake can stream its answer, and text is shown early only if the checked answer will show it too.
+- **An emergency looks for help by itself.** The search for a company starts in the same transaction as the ticket. It asks one company after another, with ten minutes for each, and tells the manager when nobody is left.
+- **Long work survives a restart.** No request waits for a model or a person. A worker takes one step at a time from Postgres, and when it dies, another one goes on. A click that is sent again is the same search.
+- **Two companies never get the same job.** A yes, the end of the time and a closed ticket can come at the same moment, and only one of them counts.
 - **One problem, one ticket.** A retried request is stored once. A second report of the same problem is matched to the open ticket, even when two people send it at the same moment.
 - **Deadlines are data.** Rules for California and Alabama sit next to company policy. The earliest one wins, and the ticket keeps a copy of the rule that was used.
 - **Logs hold identifiers only**, never what a tenant wrote.
@@ -43,6 +46,7 @@ pnpm db:up                   # starts Postgres on port 5434
 pnpm db:migrate              # creates the tables
 pnpm db:seed                 # adds one demo home in California and one in Alabama, three vendors, and who belongs to them
 pnpm dev                     # http://localhost:3001
+pnpm worker                  # in a second terminal: looks for companies
 ```
 
 Open <http://localhost:3001> and choose "I am a tenant". In development, signing in means picking one of these invented people:
@@ -52,7 +56,7 @@ Open <http://localhost:3001> and choose "I am a tenant". In development, signing
 | Ada, Cleo | Roommates in Magnolia Court, unit 7 (Alabama) |
 | Bo | Tenant of Bayview Flats, unit 2B (California) |
 | Maya, Omar | Managers of Magnolia Court and of Bayview Flats |
-| Vic | Plumber. Sees photos and brief of a ticket while it is open and a visit is booked with his company |
+| Vic | Plumber. Sees jobs on offer to his company, and photos and brief of those it took or is booked for, while they are open |
 | Nia | Staff without a role |
 
 Or use the API directly. `dev:sign-in` prints the session cookie of one of them:
@@ -82,6 +86,8 @@ curl -s -b "$ADA" "localhost:3001/api/conversations/$CONVERSATION/turns" -H 'con
   "text": "The kitchen tap drips"
 }'
 ```
+
+Ten minutes are long when you try something. With `DISPATCH_TIME_SCALE=0.05` in front of both `pnpm dev` and `pnpm worker`, they last thirty seconds.
 
 The answers come from a mock model and start with `[mock]`. To use Claude, choose one of two services. Both charge per token.
 
@@ -113,7 +119,7 @@ Every route except the first two and the last two needs a sign-in and answers 40
 | `PUT` to the upload link | The photo goes straight to the storage | 200, 403, 412 |
 | `POST /api/conversations/:id/photos/:photoId/complete` | Checks what arrived. Only then does the photo count | 200, 409, 415, 422, 503 |
 | `POST /api/conversations/:id/photos/:photoId/reading` | Reads the photo and proposes a text for the next message | 200, 409, 422, 503 |
-| `GET /api/tickets/:id/photos` | The photos of a ticket, with links for five minutes. Managers, and vendors with a booked visit while the ticket is open | 200, 403 |
+| `GET /api/tickets/:id/photos` | The photos of a ticket, with links for five minutes. Managers, and vendors who took the job or have a booked visit, while the ticket is open | 200, 403 |
 | `POST /api/reports` | Reports a problem | 201 stored, 200 retry, 409 possible duplicate |
 | `GET /api/tickets/:id` | Ticket with deadlines, reports and history. Tenants read only their own words. Names the conversations that the caller may read | 200, 403 |
 | `GET /api/tickets/:id/visit` | The booked visit, or the times to choose from | 200 |
@@ -122,6 +128,10 @@ Every route except the first two and the last two needs a sign-in and answers 40
 | `GET /api/tickets/:id/visit/calendar` | The visit as a calendar file | 200, 404 |
 | `GET /api/tickets/:id/brief` | Facts and a summary of all reports. The account decides whether it is the brief for a manager or for a vendor | 200 |
 | `PATCH /api/tickets/:id` | A manager closes a ticket as `resolved` or `cancelled` | 200, 403, 409 already closed |
+| `POST /api/tickets/:id/dispatches` | A manager starts the search for a company. The same `clientRequestId` is the same search | 202 with `Location` and `Retry-After`, 403, 409 closed or already booked |
+| `GET /api/tickets/:id/dispatches/:dispatchId` | `working`, `waiting`, `accepted`, `nobody`, `stopped` or `failed`, and every step so far | 200, 403 |
+| `GET /api/offers` | The jobs that the vendor can take now, without the unit | 200 |
+| `PUT /api/offers/:id/answer` | The vendor says `{"accept": true}` or `false` | 200, 409 the offer has ended |
 | `GET /api/health` | Is the process alive? | 200 |
 | `GET /api/status` | Can it reach the database? | 200, 503 |
 

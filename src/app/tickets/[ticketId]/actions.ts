@@ -2,10 +2,11 @@
 
 import { redirect } from "next/navigation";
 import { orNotFound, userOf } from "@/app/load";
-import { requireConversation } from "@/db/access";
+import { requireConversation, requireTicket } from "@/db/access";
+import { requestDispatch } from "@/db/dispatches";
 import { shareConversation, stopSharing } from "@/db/shares";
-import { NotShareableError } from "@/domain/errors";
-import { idFrom } from "@/http/input";
+import { AlreadyBookedError, NotShareableError, TicketClosedError } from "@/domain/errors";
+import { DispatchBody, idFrom } from "@/http/input";
 
 // The buttons of the author. The ids come from the form, so they are checked like any request.
 export async function shareAction(form: FormData) {
@@ -20,6 +21,20 @@ export async function shareAction(form: FormData) {
 export async function stopSharingAction(form: FormData) {
   const { id, back } = await ownConversation(form);
   await stopSharing(id);
+  redirect(back);
+}
+
+// A manager looks for a company. The page shows how it goes.
+export async function dispatchAction(form: FormData) {
+  const ticketId = await orNotFound(async () => idFrom(String(form.get("ticketId")), "ticket"));
+  const back = `/tickets/${ticketId}`;
+  const user = await userOf(back);
+  await orNotFound(() => requireTicket(user, ticketId, "ticket:dispatch"));
+  const { clientRequestId } = DispatchBody.parse({ clientRequestId: form.get("clientRequestId") });
+  await requestDispatch(ticketId, clientRequestId, user.id).catch((err) => {
+    // Closed or booked a moment ago. The page says so.
+    if (!(err instanceof TicketClosedError || err instanceof AlreadyBookedError)) throw err;
+  });
   redirect(back);
 }
 

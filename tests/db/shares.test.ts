@@ -1,7 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, describe, expect, test, vi } from "vitest";
 import { DELETE, PUT } from "@/app/api/conversations/[conversationId]/share/route";
 import { GET as getTicketRoute } from "@/app/api/tickets/[ticketId]/route";
@@ -15,7 +13,10 @@ import { accessLog, conversations, conversationShares, memberships } from "@/db/
 import { closeTicket, submitReport } from "@/db/tickets";
 import { announcePhoto, completePhoto, readStored, show, startConversation, takeTurn } from "./conversations";
 import { newUnit, reportFor } from "./homes";
+import { html } from "./html";
 import { MANAGER, ROOMMATE, signInAs, STRANGER, TENANT, VENDOR } from "./users";
+
+vi.mock("@/browser/refresh", () => ({ Refresh: () => null }));
 
 afterAll(() => db().$client.end());
 afterEach(() => {
@@ -182,22 +183,6 @@ test("a ticket names only the conversations that somebody may read", async () =>
 
 describe("the pages", () => {
   const none = Promise.resolve({});
-  // An async component inside the page is not rendered by renderToStaticMarkup, so it is awaited here.
-  async function html(node: unknown): Promise<string> {
-    return renderToStaticMarkup((await resolved(node)) as React.ReactElement);
-  }
-  async function resolved(node: unknown): Promise<unknown> {
-    if (Array.isArray(node)) return Promise.all(node.map(resolved));
-    if (!node || typeof node !== "object" || !("props" in node)) return node;
-    const element = node as React.ReactElement<{ children?: unknown }> & { type: unknown };
-    if (typeof element.type === "function" && element.type.constructor.name === "AsyncFunction") {
-      return resolved(await (element.type as (props: unknown) => Promise<unknown>)(element.props));
-    }
-    if (!("children" in element.props)) return element;
-    const children = await resolved(element.props.children);
-    // Spread, because React wants keys in a list that it did not make itself.
-    return createElement(element.type as string, { ...element.props, key: element.key }, ...(Array.isArray(children) ? children : [children]));
-  }
   const ticketPage = (ticketId: string) => TicketPage({ params: Promise.resolve({ ticketId }), searchParams: none });
   const conversationPage = (conversationId: string) => ConversationPage({ params: Promise.resolve({ conversationId }), searchParams: none });
   const NOT_FOUND = { digest: expect.stringContaining("404") };
@@ -261,7 +246,7 @@ describe("the pages", () => {
     const { ticketId, unitId } = await reported();
     const emergency = await submitReport(reportFor(unitId, { category: "gas", safety: { ...reportFor(unitId).safety, gas_smell: true } }));
     const lists = async (user: User) => {
-      const page = await as(user, async () => html(await HomePage()));
+      const page = await as(user, async () => html(await HomePage({ params: none, searchParams: none })));
       return [emergency.ticketId, ticketId].map((id) => page.indexOf(`/tickets/${id}`));
     };
     // The managers and tenants of other tests have more tickets than fit, so a new pair of people.

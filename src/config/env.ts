@@ -37,6 +37,8 @@ const EnvSchema = z
     AI_OUTPUT_MODE: z.enum(["jsonTool", "outputFormat"]).default("jsonTool"),
     // How long the service keeps the fixed start of an intake request. Ignored below the model's minimum size.
     AI_PROMPT_CACHE: z.enum(["off", "5m", "1h"]).default("5m"),
+    // How fast the clock of the search for a company runs. With 0.01, ten minutes last six seconds.
+    DISPATCH_TIME_SCALE: z.coerce.number().positive().max(1).default(1),
     PHOTO_STORE: z.enum(["local", "s3"]).default("local"),
     PHOTO_BUCKET: z.string().optional(),
     PHOTO_DIR: z.string().default(".data/photos"),
@@ -68,6 +70,9 @@ const EnvSchema = z
     }
     if (env.APP_ENV !== "development" && env.PHOTO_STORE === "local") {
       reject("PHOTO_STORE", `must be "s3" when APP_ENV is ${env.APP_ENV}`);
+    }
+    if (env.APP_ENV !== "development" && env.DISPATCH_TIME_SCALE !== 1) {
+      reject("DISPATCH_TIME_SCALE", `must be 1 when APP_ENV is ${env.APP_ENV}`);
     }
     if (env.PHOTO_STORE === "s3" && !env.PHOTO_BUCKET) reject("PHOTO_BUCKET", "is needed with PHOTO_STORE=s3");
     // A "us." or "eu." model id works only from a region in that geography.
