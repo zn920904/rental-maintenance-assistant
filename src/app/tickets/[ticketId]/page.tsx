@@ -6,7 +6,7 @@ import { getHome } from "@/db/homes";
 import { conversationsOf, readsOf, SHARE_DAYS } from "@/db/shares";
 import { getTicket } from "@/db/tickets";
 import { SearchStatus } from "@/dispatch/search-status";
-import { formatTime } from "@/domain/format-time";
+import { formatTime, isPast } from "@/domain/format-time";
 import { ticketFor } from "@/domain/ticket-view";
 import { idFrom } from "@/http/input";
 import { shareAction, stopSharingAction } from "./actions";
@@ -46,7 +46,10 @@ export default async function TicketPage({ params }: PageProps<"/tickets/[ticket
           {due && (
             <>
               <dt>Repair due by</dt>
-              <dd>{formatTime(due, timeZone)}</dd>
+              <dd>
+                {formatTime(due, timeZone)}
+                {open && isPast(due) && <strong className="overdue"> · overdue</strong>}
+              </dd>
             </>
           )}
         </dl>

@@ -16,7 +16,7 @@ const ADVICE = "Leave the home now.";
 const GAS = { category: "gas", safetyInstructions: [ADVICE], safety: { ...SAFE, gas_smell: true } };
 const REPORTED = {
   safetyInstructions: [],
-  ticket: { id: "abcdef12-0000", severity: "routine", deadlines: [{ kind: "respond", dueAt: "2026-12-28T18:00:00Z" }] },
+  ticket: { id: "abcdef12-0000", severity: "routine", deadlines: [{ kind: "respond", dueAt: "2099-12-28T18:00:00Z" }] },
 };
 
 type Handler = (body: unknown) => Response | Promise<Response>;
@@ -101,7 +101,7 @@ describe("the way to a report", () => {
     await user.click(button("Send report"));
     await screen.findByText("Your report was sent");
     // In the time zone of the home, which is far from the ones of our computers
-    expect(screen.getByText(/Dec 29, 2026, 7:00/)).toBeTruthy();
+    expect(screen.getByText(/Dec 29, 2099, 7:00/)).toBeTruthy();
 
     expect(bodiesOf(START)).toEqual([{ unitId: "u1", safety: SAFE }]);
     expect(bodiesOf(TURN)).toMatchObject([{ text: "It is broken" }, { text: "Kitchen" }]);
@@ -136,6 +136,18 @@ describe("the way to a report", () => {
     await user.click(button("Send report"));
     await screen.findByText("Your report was sent");
     expect(bodiesOf(SEND)).toMatchObject([{ sameAs: "t9" }]);
+  });
+
+  test.each([
+    ["2099-12-28T18:00:00Z", false],
+    ["2020-12-28T18:00:00Z", true],
+  ])("a date that has passed is not a promise: %s", async (dueAt, late) => {
+    const user = await say("The tap drips", [answer(DRAFT)]);
+    routes[SEND] = [json({ ...REPORTED, ticket: { ...REPORTED.ticket, deadlines: [{ kind: "complete", dueAt }] } }, 201)];
+    await user.click(await screen.findByRole("button", { name: "Send report" }));
+    await screen.findByText("Your report was sent");
+    expect(Boolean(screen.queryByText(/overdue/))).toBe(late);
+    expect(Boolean(screen.queryByText(/we are late/))).toBe(late);
   });
 
   test("a ticket that only the server knows is asked about too", async () => {

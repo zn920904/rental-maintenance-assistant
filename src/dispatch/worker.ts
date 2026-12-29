@@ -70,7 +70,7 @@ export async function runWorker(signal: AbortSignal, work: () => Promise<boolean
       if (await work()) continue;
     } catch (err) {
       // For example no database. The lease ends, and somebody takes the step again.
-      console.error("dispatch worker:", describeForLog(err));
+      console.error("worker:", describeForLog(err));
       wait = pause.trouble;
     }
     await new Promise<void>((resolve) => {

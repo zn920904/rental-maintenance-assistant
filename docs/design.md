@@ -4,7 +4,7 @@
 |---|---|
 | Emergency rules, deadlines, duplicate handling, ticket history, AI intake with stored conversations, photos, ticket briefs, report page, booking a visit, sign-in and access control, links from the resident portal, sharing a conversation | Implemented |
 | Cost responsibility | Planned |
-| Calendars of real vendors, notifications and escalation, pages for vendors, Salesforce | Planned |
+| Calendars of real vendors, escalation of late repairs | Planned |
 
 ## Reports and tickets
 
@@ -344,7 +344,27 @@ A search can last for hours, and it needs a model and people. A request that wai
 | A search that is due for two minutes without a worker counts as "no company found" | Nobody notices a process that is not running. The manager sees it on the start page |
 | Every step is written down, for managers only | It answers "why did nobody come?" |
 
-Known limits: nobody is notified yet, so a vendor has to look at the page, and ten minutes are short for that. A company that has the job is not told when the ticket becomes an emergency later, and cannot give the job back. Companies are asked at night too. Runs are kept for ever.
+Known limits: ten minutes are short for somebody who does not read mail all the time. A company that has the job is not told when the ticket becomes an emergency later, and cannot give the job back. Companies are asked at night too. Runs are kept for ever.
+
+## Mail
+
+A company that is asked and an office that has to act get mail. Sending it needs a server that can be slow, down or wrong, and each of these must not stop the search.
+
+| Decision | Reason |
+|---|---|
+| A row for the mail is written in the transaction of what it reports, and the worker sends it later | Sent before the commit, it can report something that never happened. Sent after it, it is lost when the process ends in between |
+| The row has a key of ours, such as the id of the offer | Writing the same mail twice changes nothing |
+| It is sent at least once, always with the same `Message-ID` | We can stop after the server took it and before we wrote that down. A second mail is better than none, and a mail program can recognise it. SMTP offers no more than that |
+| No mail waits for another one | Each stands for itself. An address that does not work must not hold up the others |
+| Text, address and "does this still help?" are read when the mail goes out | After an outage nobody wants an offer that is over. A corrected address counts at once |
+| Mail says what there is to do, but not what the tenant wrote | Mailboxes are not ours, and their content stays there |
+| A refused address is dead at once. Everything else is tried twelve times. That takes about twenty minutes on average, and three quarters of an hour at most | Another try cannot make an address exist. A wrong password is not the fault of the mail, and can be corrected in that time |
+| Dead mail stays, is logged, and is in the history of the search | `pnpm mail --retry` sends it again after the cause is fixed. The manager sees that a company was never told |
+| Mail and searches run side by side | A mail server that says nothing for ten seconds holds up no search |
+| A server outside development does not start without `MAIL_URL`, and sends only with encryption | A missing setting would look like a quiet day |
+| Every minute, the worker looks for emergencies that have no search | Rows can only report what was written. This finds what nothing reports, such as tickets that are older than the search |
+
+Known limits: while no worker runs, nobody gets mail, and only the start page of the manager shows it. Dead mail is in the log, but nothing raises an alarm yet. Mail that was sent can still bounce later, and nobody reads that. Mail is kept for ever.
 
 ## Sign-in
 

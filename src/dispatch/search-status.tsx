@@ -20,7 +20,10 @@ const WORDS: Record<string, string> = {
   nobody: "Nobody is left to ask",
   stopped: "Search stopped",
   failed: "Search failed",
+  mail_failed: "Mail could not be sent",
 };
+
+const MAILS: Record<string, string> = { offer: "to the company", no_company: "to the property office" };
 
 // Who does the repair, or how far the search is. Tenants see the result, managers every step.
 export function SearchStatus({ run, ticketId, open, manager, timeZone }: Props) {
@@ -48,7 +51,7 @@ export function SearchStatus({ run, ticketId, open, manager, timeZone }: Props) 
             {run.history.map(({ what, detail, at }, i) => (
               <li key={i}>
                 {WORDS[what] ?? what}
-                {detail && `: ${detail}`} <small>({formatTime(at, timeZone)})</small>
+                {detail && `: ${MAILS[detail] ?? detail}`} <small>({formatTime(at, timeZone)})</small>
               </li>
             ))}
           </ol>

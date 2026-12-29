@@ -283,3 +283,7 @@ dd {
 .realm {
   margin-top: 0.75rem;
 }
+
+.overdue {
+  color: var(--danger);
+}

@@ -20,6 +20,7 @@ import type { BriefOutput, PhotoOutput } from "@/ai/output";
 import type { ConversationAction } from "@/auth/policy";
 import type { ImageType } from "@/domain/image";
 import { DISPATCH_OUTCOMES, DISPATCH_STEPS, OFFER_ANSWERS } from "@/domain/dispatch";
+import { MAIL_KINDS, MAIL_STATUSES } from "@/domain/mail";
 import { ROOMS } from "@/domain/rooms";
 import type { SafetyAnswers } from "@/domain/triage";
 import * as t from "@/domain/types";
@@ -50,6 +51,8 @@ export const eventType = pgEnum("ticket_event_type", [
 export const dispatchStep = pgEnum("dispatch_step", DISPATCH_STEPS);
 export const dispatchOutcome = pgEnum("dispatch_outcome", DISPATCH_OUTCOMES);
 export const offerAnswer = pgEnum("offer_answer", OFFER_ANSWERS);
+export const mailKind = pgEnum("mail_kind", MAIL_KINDS);
+export const mailStatus = pgEnum("mail_status", MAIL_STATUSES);
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const instant = (name: string) => timestamp(name, { withTimezone: true });
@@ -59,6 +62,8 @@ export const properties = pgTable("properties", {
   name: text("name").notNull(),
   jurisdiction: jurisdiction("jurisdiction").notNull(),
   timeZone: text("time_zone").notNull(),
+  // The property office, which has to act when no company is found
+  email: text("email"),
 });
 
 export const units = pgTable(
@@ -298,6 +303,8 @@ export const vendors = pgTable("vendors", {
   name: text("name").notNull(),
   jurisdiction: jurisdiction("jurisdiction").notNull(),
   trades: category("trades").array().notNull(),
+  // Where new jobs are announced
+  email: text("email"),
 });
 
 // A window of a vendor's time, first held for a few minutes and then booked. A free one has no row.
@@ -402,6 +409,33 @@ export const dispatchLog = pgTable(
     occurredAt: instant("occurred_at").notNull().default(sql`clock_timestamp()`),
   },
   (table) => [index("dispatch_log_dispatch_idx").on(table.dispatchId, table.seq)],
+);
+
+// Mail that has to go out. A row is written together with what it reports.
+export const mails = pgTable(
+  "mails",
+  {
+    id: id(),
+    kind: mailKind("kind").notNull(),
+    key: text("key").notNull().unique(),
+    dispatchId: uuid("dispatch_id")
+      .notNull()
+      .references(() => dispatches.id, { onDelete: "cascade" }),
+    offerId: uuid("offer_id").references(() => dispatchOffers.id, { onDelete: "cascade" }),
+    status: mailStatus("status").notNull().default("waiting"),
+    runAt: instant("run_at").notNull().defaultNow(),
+    attempts: integer("attempts").notNull().default(0),
+    leaseId: uuid("lease_id"),
+    leaseUntil: instant("lease_until"),
+    lastError: text("last_error"),
+    createdAt: instant("created_at").notNull().defaultNow(),
+    finishedAt: instant("finished_at"),
+  },
+  (table) => [
+    index("mails_ready_idx").on(table.runAt).where(sql`${table.status} = 'waiting'`),
+    check("mails_offer", sql`(${table.kind} = 'offer') = (${table.offerId} is not null)`),
+    check("mails_finished", sql`(${table.status} = 'waiting') = (${table.finishedAt} is null)`),
+  ],
 );
 
 // A copy of the rule that was in force, so later rule changes do not rewrite history.

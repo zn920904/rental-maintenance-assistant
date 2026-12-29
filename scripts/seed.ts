@@ -6,12 +6,12 @@ loadEnvConfig(process.cwd(), process.env.NODE_ENV !== "production");
 // Fixed ids, so the examples in the README work after every seed.
 const HOMES = [
   {
-    property: { id: "11111111-1111-4111-8111-111111111111", name: "Bayview Flats", jurisdiction: "US-CA", timeZone: "America/Los_Angeles" },
+    property: { id: "11111111-1111-4111-8111-111111111111", name: "Bayview Flats", jurisdiction: "US-CA", timeZone: "America/Los_Angeles", email: "office@bayview.example" },
     unit: { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", label: "2B" },
     appliance: { name: "Refrigerator", brand: "Northfield", model: "NF-R210", serial: "NF23-04416" },
   },
   {
-    property: { id: "22222222-2222-4222-8222-222222222222", name: "Magnolia Court", jurisdiction: "US-AL", timeZone: "America/Chicago" },
+    property: { id: "22222222-2222-4222-8222-222222222222", name: "Magnolia Court", jurisdiction: "US-AL", timeZone: "America/Chicago", email: "office@magnolia.example" },
     unit: { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", label: "7" },
     appliance: { name: "Dishwasher", brand: "Brightwell", model: "BW-D300", serial: "BW24-01783" },
   },
@@ -19,9 +19,9 @@ const HOMES = [
 
 // Two plumbers in Alabama, so the same time can be booked twice there.
 const VENDORS = [
-  { id: "c1111111-1111-4111-8111-111111111111", name: "Golden Gate Repairs", jurisdiction: "US-CA", trades: ["gas", "plumbing", "heating", "lock", "electrical", "appliance", "other"] },
-  { id: "c2222222-2222-4222-8222-222222222222", name: "Magic City Plumbing", jurisdiction: "US-AL", trades: ["gas", "plumbing"] },
-  { id: "c3333333-3333-4333-8333-333333333333", name: "Vulcan Home Services", jurisdiction: "US-AL", trades: ["plumbing", "heating", "lock", "electrical", "appliance"] },
+  { id: "c1111111-1111-4111-8111-111111111111", name: "Golden Gate Repairs", email: "jobs@golden-gate.example", jurisdiction: "US-CA", trades: ["gas", "plumbing", "heating", "lock", "electrical", "appliance", "other"] },
+  { id: "c2222222-2222-4222-8222-222222222222", name: "Magic City Plumbing", email: "jobs@magic-city.example", jurisdiction: "US-AL", trades: ["gas", "plumbing"] },
+  { id: "c3333333-3333-4333-8333-333333333333", name: "Vulcan Home Services", email: "jobs@vulcan.example", jurisdiction: "US-AL", trades: ["plumbing", "heating", "lock", "electrical", "appliance"] },
 ] as const;
 
 // The invented people of src/dev-idp/users.ts
@@ -39,13 +39,13 @@ async function main() {
   const { db } = await import("@/db/client");
   const { appliances, memberships, properties, units, vendors } = await import("@/db/schema");
   for (const { property, unit, appliance } of HOMES) {
-    await db().insert(properties).values(property).onConflictDoNothing();
+    await db().insert(properties).values(property).onConflictDoUpdate({ target: properties.id, set: { email: property.email } });
     await db().insert(units).values({ ...unit, propertyId: property.id }).onConflictDoNothing();
     await db().insert(appliances).values({ ...appliance, unitId: unit.id }).onConflictDoNothing();
     console.log(`${property.jurisdiction}  unit ${unit.id}  ${property.name} ${unit.label}`);
   }
   for (const { trades, ...vendor } of VENDORS) {
-    await db().insert(vendors).values({ ...vendor, trades: [...trades] }).onConflictDoNothing();
+    await db().insert(vendors).values({ ...vendor, trades: [...trades] }).onConflictDoUpdate({ target: vendors.id, set: { email: vendor.email } });
   }
   console.log(`${VENDORS.length} vendors`);
   await db().insert(memberships).values(MEMBERSHIPS).onConflictDoNothing();

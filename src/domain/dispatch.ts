@@ -33,5 +33,5 @@ const BASE_MS = 2_000;
 const CAP_MS = 60_000;
 
 // The limit doubles, and the delay is any time below it. Runs that failed together do not come back together.
-export const retryDelayMs = (attempt: number, random = Math.random) =>
-  Math.floor(random() * Math.min(CAP_MS, BASE_MS * 2 ** (attempt - 1)));
+export const retryDelayMs = (attempt: number, random = Math.random, capMs = CAP_MS) =>
+  Math.floor(random() * Math.min(capMs, BASE_MS * 2 ** (attempt - 1)));

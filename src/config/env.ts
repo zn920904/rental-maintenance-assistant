@@ -5,6 +5,9 @@ const DEV_SECRET = "for-development-only-never-anywhere-else";
 
 const DEV_PORTAL_SECRET = "for-development-only-portal-secret";
 
+// The mail catcher of docker-compose.yml
+const DEV_MAIL_URL = "smtp://localhost:1025";
+
 const EnvSchema = z
   .object({
     APP_ENV: z.enum(["development", "staging", "production"]).default("development"),
@@ -39,6 +42,9 @@ const EnvSchema = z
     AI_PROMPT_CACHE: z.enum(["off", "5m", "1h"]).default("5m"),
     // How fast the clock of the search for a company runs. With 0.01, ten minutes last six seconds.
     DISPATCH_TIME_SCALE: z.coerce.number().positive().max(1).default(1),
+    // An SMTP server, with user and password in the address
+    MAIL_URL: z.url({ protocol: /^smtps?$/, error: "must be an smtp:// or smtps:// address" }).default(DEV_MAIL_URL),
+    MAIL_FROM: z.email().default("repairs@rental.example"),
     PHOTO_STORE: z.enum(["local", "s3"]).default("local"),
     PHOTO_BUCKET: z.string().optional(),
     PHOTO_DIR: z.string().default(".data/photos"),
@@ -71,6 +77,8 @@ const EnvSchema = z
     if (env.APP_ENV !== "development" && env.PHOTO_STORE === "local") {
       reject("PHOTO_STORE", `must be "s3" when APP_ENV is ${env.APP_ENV}`);
     }
+    // Without it, nobody would hear about an emergency, and nothing would say so.
+    if (env.APP_ENV !== "development" && env.MAIL_URL === DEV_MAIL_URL) reject("MAIL_URL", `must be set when APP_ENV is ${env.APP_ENV}`);
     if (env.APP_ENV !== "development" && env.DISPATCH_TIME_SCALE !== 1) {
       reject("DISPATCH_TIME_SCALE", `must be 1 when APP_ENV is ${env.APP_ENV}`);
     }

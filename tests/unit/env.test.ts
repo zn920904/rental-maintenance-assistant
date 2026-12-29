@@ -32,6 +32,8 @@ test.each([
   ],
   ["a photo bucket without a name", { DATABASE_URL, PHOTO_STORE: "s3" }, "PHOTO_BUCKET"],
   ["a fast clock in production", { DATABASE_URL, APP_ENV: "production", DISPATCH_TIME_SCALE: "0.01" }, "DISPATCH_TIME_SCALE"],
+  ["a missing mail server in production", { DATABASE_URL, APP_ENV: "production" }, "MAIL_URL"],
+  ["a mail server that is a web page", { DATABASE_URL, MAIL_URL: "https://mail.example" }, "MAIL_URL"],
   ["a URL without postgres://", { DATABASE_URL: "localhost:5434" }, "DATABASE_URL"],
 ])("rejects %s", (_name, source, key) => {
   expect(() => parseEnv(source)).toThrow(key);
@@ -42,7 +44,7 @@ test("a server outside development has no portal unless a secret is set", () => 
   const id = (realm: string) => ({ [`${realm}_ISSUER`]: "https://id.example", [`${realm}_CLIENT_ID`]: "c", [`${realm}_CLIENT_SECRET`]: "s" });
   const staging = {
     DATABASE_URL, APP_ENV: "staging", APP_URL: "https://app.example", AUTH_SECRET: "x".repeat(32), AI_PROVIDER: "bedrock",
-    PHOTO_STORE: "s3", PHOTO_BUCKET: "b", ...id("TENANTS"), ...id("STAFF"),
+    PHOTO_STORE: "s3", PHOTO_BUCKET: "b", MAIL_URL: "smtps://u:p@mail.example", ...id("TENANTS"), ...id("STAFF"),
   };
   expect(parseEnv(staging).PORTAL_SECRET).toBeUndefined();
 });

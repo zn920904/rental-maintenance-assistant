@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type Dispatch } from "react";
 import { ProblemText } from "@/browser/problem-text";
-import { formatTime } from "@/domain/format-time";
+import { formatTime, isPast } from "@/domain/format-time";
 import { ROOMS } from "@/domain/rooms";
 import { CATEGORIES, TRIGGERS, type Category, type Trigger } from "@/domain/types";
 import { VisitPicker } from "@/visit/visit-picker";
@@ -336,16 +336,20 @@ function Done({ result, dispatch, timeZone }: { result: Reported; timeZone: stri
         {respond && (
           <>
             <dt>You hear from us by</dt>
-            <dd>{formatTime(respond, timeZone)}</dd>
+            <Due at={respond} timeZone={timeZone} />
           </>
         )}
         {complete && (
           <>
             <dt>Repair due by</dt>
-            <dd>{formatTime(complete, timeZone)}</dd>
+            <Due at={complete} timeZone={timeZone} />
           </>
         )}
       </dl>
+      {/* The report was added to an older ticket, and the time runs from the first one. */}
+      {[respond, complete].some((at) => at && isPast(at)) && (
+        <p>This problem was reported before, and we are late. If nobody has contacted you, please call the property office.</p>
+      )}
       {/* An emergency does not wait for a time that suits. */}
       {ticket.severity !== "emergency" && <VisitPicker ticketId={ticket.id} timeZone={timeZone} />}
       <p>
@@ -357,6 +361,13 @@ function Done({ result, dispatch, timeZone }: { result: Reported; timeZone: stri
     </>
   );
 }
+
+const Due = ({ at, timeZone }: { at: string; timeZone: string }) => (
+  <dd>
+    {formatTime(at, timeZone)}
+    {isPast(at) && <strong className="overdue"> · overdue</strong>}
+  </dd>
+);
 
 // In the time zone of the home, not of the phone.
 const formatDate = (iso: string, timeZone: string) =>

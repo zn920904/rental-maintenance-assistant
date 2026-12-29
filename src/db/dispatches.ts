@@ -1,12 +1,13 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, arrayContains, asc, desc, eq, exists, gt, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, arrayContains, asc, desc, eq, exists, gt, isNull, lte, ne, notExists, notInArray, or, sql } from "drizzle-orm";
 import type { BriefOutput } from "@/ai/output";
 import type { User } from "@/auth/identity";
 import { env } from "@/config/env";
 import { offerMs, statusOf, type DispatchOutcome, type DispatchStep } from "@/domain/dispatch";
 import { AlreadyBookedError, NotFoundError, OfferClosedError, TicketClosedError } from "@/domain/errors";
 import { db, type Tx } from "./client";
+import { writeDown } from "./mails";
 import {
   dispatches,
   dispatchLog,
@@ -88,9 +89,11 @@ export async function startForEmergency(tx: Tx, ticketId: string) {
     .update(dispatchOffers)
     .set({ expiresAt: sooner })
     .where(and(openOffer(run.id), gt(dispatchOffers.expiresAt, sooner)))
-    .returning({ expiresAt: dispatchOffers.expiresAt });
+    .returning({ id: dispatchOffers.id, expiresAt: dispatchOffers.expiresAt });
   if (offer) {
     await tx.update(dispatches).set({ runAt: offer.expiresAt }).where(eq(dispatches.id, run.id));
+    // The first mail named a later time.
+    await writeDown(tx, { kind: "offer", dispatchId: run.id, offerId: offer.id, key: `hurried:${offer.id}` });
     await log(tx, run.id, "hurried");
   }
   // Before an offer, the summary may be waiting for its next try.
@@ -117,7 +120,27 @@ async function end(tx: Tx, id: string, ticketId: string, outcome: Exclude<Dispat
     .set({ outcome, endedAt: sql`now()`, leaseId: null, leaseUntil: null })
     .where(eq(dispatches.id, id));
   await log(tx, id, outcome, detail);
-  if (outcome !== "stopped") await tx.insert(ticketEvents).values({ ticketId, type: "vendor_not_found", occurredAt: sql`now()` });
+  if (outcome === "stopped") return;
+  await tx.insert(ticketEvents).values({ ticketId, type: "vendor_not_found", occurredAt: sql`now()` });
+  await writeDown(tx, { kind: "no_company", dispatchId: id, key: `no_company:${id}` });
+}
+
+// Emergencies that have no search at all, for example because they are older than this feature. Nothing
+// would ever report them, so somebody has to look. True: one was found, and there may be more.
+export async function startMissing(ticketId?: string) {
+  const missing = and(
+    eq(tickets.status, "open"),
+    eq(tickets.severity, "emergency"),
+    notExists(db().select({ one: sql`1` }).from(dispatches).where(eq(dispatches.ticketId, tickets.id))),
+    ticketId ? eq(tickets.id, ticketId) : undefined,
+  );
+  return db().transaction(async (tx) => {
+    const [ticket] = await tx.select({ id: tickets.id }).from(tickets).where(missing).limit(1).for("no key update", { skipLocked: true });
+    if (!ticket) return false;
+    await startForEmergency(tx, ticket.id);
+    console.warn(`[${ticket.id}] an emergency had no search`);
+    return true;
+  });
 }
 
 // ---- The worker ----
@@ -206,7 +229,8 @@ export const offerToNext = (claim: Claim) =>
     const [offer] = await tx
       .insert(dispatchOffers)
       .values({ dispatchId: claim.id, vendorId: vendor.id, expiresAt: inMs(offerMs(severity, timeScale())) })
-      .returning({ expiresAt: dispatchOffers.expiresAt });
+      .returning({ id: dispatchOffers.id, expiresAt: dispatchOffers.expiresAt });
+    await writeDown(tx, { kind: "offer", dispatchId: claim.id, offerId: offer.id, key: `offer:${offer.id}` });
     await tx.update(dispatches).set(goTo("wait", sql`${offer.expiresAt.toISOString()}::timestamptz`)).where(eq(dispatches.id, claim.id));
     await log(tx, claim.id, "offered", vendor.name);
   });

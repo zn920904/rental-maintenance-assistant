@@ -2,7 +2,7 @@
 
 A service that turns a tenant's repair request into one ticket with a severity, a deadline and a history.
 
-**Status: early development.** The reporting API, the AI intake, photo readings, the ticket briefs and the report page for tenants work, but the AI parts have so far been tested mostly with a mock model and with fake servers of the Claude API and of Amazon Bedrock. A few invented reports and attacks were tried with Claude Haiku 4.5. Tenants, managers and vendors sign in, so far only with an identity provider for development. The vendors and their calendar are demo data. Managers have a list of open repairs and a page for each, and vendors a page with the jobs they can take. Cost responsibility and notifications are not built yet, so a vendor has to look at that page.
+**Status: early development.** The reporting API, the AI intake, photo readings, the ticket briefs and the report page for tenants work, but the AI parts have so far been tested mostly with a mock model and with fake servers of the Claude API and of Amazon Bedrock. A few invented reports and attacks were tried with Claude Haiku 4.5. Tenants, managers and vendors sign in, so far only with an identity provider for development. The vendors and their calendar are demo data. Managers have a list of open repairs and a page for each, and vendors a page with the jobs they can take. Vendors and the property office get mail when they have to do something. Cost responsibility is not built yet.
 
 ## What works today
 
@@ -27,6 +27,7 @@ A service that turns a tenant's repair request into one ticket with a severity, 
 - **A tenant who leaves stops the model call.** The intake can stream its answer, and text is shown early only if the checked answer will show it too.
 - **An emergency looks for help by itself.** The search for a company starts in the same transaction as the ticket. It asks one company after another, with ten minutes for each, and tells the manager when nobody is left.
 - **Long work survives a restart.** No request waits for a model or a person. A worker takes one step at a time from Postgres, and when it dies, another one goes on. A click that is sent again is the same search.
+- **No mail is lost, and none is about something that did not happen.** Mail is written down in the transaction of what it reports. What cannot be sent is tried twelve times, about twenty minutes on average, and then a person decides.
 - **Two companies never get the same job.** A yes, the end of the time and a closed ticket can come at the same moment, and only one of them counts.
 - **One problem, one ticket.** A retried request is stored once. A second report of the same problem is matched to the open ticket, even when two people send it at the same moment.
 - **Deadlines are data.** Rules for California and Alabama sit next to company policy. The earliest one wins, and the ticket keeps a copy of the rule that was used.
@@ -46,7 +47,7 @@ pnpm db:up                   # starts Postgres on port 5434
 pnpm db:migrate              # creates the tables
 pnpm db:seed                 # adds one demo home in California and one in Alabama, three vendors, and who belongs to them
 pnpm dev                     # http://localhost:3001
-pnpm worker                  # in a second terminal: looks for companies
+pnpm worker                  # in a second terminal: looks for companies and sends mail
 ```
 
 Open <http://localhost:3001> and choose "I am a tenant". In development, signing in means picking one of these invented people:
@@ -86,6 +87,8 @@ curl -s -b "$ADA" "localhost:3001/api/conversations/$CONVERSATION/turns" -H 'con
   "text": "The kitchen tap drips"
 }'
 ```
+
+All mail ends on http://localhost:8025, whatever the address. `pnpm mail` counts it, and `pnpm mail --retry` sends dead mail again.
 
 Ten minutes are long when you try something. With `DISPATCH_TIME_SCALE=0.05` in front of both `pnpm dev` and `pnpm worker`, they last thirty seconds.
 
