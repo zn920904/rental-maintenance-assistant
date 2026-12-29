@@ -14,6 +14,7 @@
     "test:mutation": "tsx scripts/mutation-check.ts",
     "app:up": "docker compose --profile app up -d --build",
     "app:stop": "docker compose --profile app stop web worker",
+    "cloud": "bash infra/cloud.sh",
     "app:check": "bash scripts/check-image.sh",
     "db:up": "docker compose up -d --wait postgres mail",
     "db:stop": "docker compose stop postgres mail",

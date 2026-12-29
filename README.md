@@ -188,6 +188,25 @@ pnpm app:stop    # stops web and worker
 
 On port 3002 nobody can sign in: a production build has no invented people, and there is no other identity provider yet. To try the worker from the image, use the pages of `pnpm dev` on port 3001. Both share one database. Stop `pnpm worker` first, or the two workers divide the work.
 
+## In AWS
+
+Terraform describes what the app needs in AWS. So far that is the part that stays when the app is switched off: a private bucket for photos and two Amazon Cognito user pools, one for tenants and one for staff. The servers and the database are not there yet.
+
+Needs Terraform, the AWS CLI and an account in `us-east-2`.
+
+```bash
+aws login --region us-east-2   # sign in, for some hours
+pnpm cloud setup               # a bucket for the state of Terraform, then terraform init
+pnpm cloud plan                # shows what would change
+pnpm cloud apply               # makes exactly these changes
+pnpm cloud people              # creates Ada, Maya, Vic and the others as real accounts
+pnpm cloud check               # tries the real storage and the real sign-in pages
+pnpm cloud dev                 # the app on this computer, with the real sign-in and storage
+pnpm cloud destroy             # deletes the accounts and the photos
+```
+
+`terraform -chdir=infra/base test` checks the rules without an AWS account. Passwords and ids of the accounts are kept in `.data/cloud`, which is never committed.
+
 ## AWS budget alerts
 
 ```bash

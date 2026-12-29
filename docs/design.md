@@ -125,7 +125,7 @@ In development, files are kept in `.data/photos`, and `/api/uploads` refuses wha
 - a CORS rule that allows `PUT` with the headers `content-type` and `if-none-match` from the address of this app
 - permission for this server to read, write and delete objects and to list the bucket. Without the last one, S3 answers 403 instead of 404 for a missing file
 
-The signature is checked against the example in the AWS documentation. A real bucket has not been used yet.
+The signature is checked against the example in the AWS documentation, and `pnpm cloud check` tries it on the real bucket.
 
 A photo costs up to about 1,570 tokens with the default model, Claude Haiku 4.5. Larger photos are made smaller by Claude anyway, so the browser does it first: a 12 megapixel photo becomes 1270 x 952.
 
@@ -379,6 +379,22 @@ Known limits: while no worker runs, nobody gets mail, and only the start page of
 
 Known limit: the image holds a library for resizing pictures that Next.js brings along and the app does not use, about 19 MB.
 
+## In AWS
+
+| Decision | Reason |
+|---|---|
+| What stays and what costs money by the hour are separate Terraform states | The servers can be deleted every evening. The accounts and photos are not touched by that |
+| The state is in a private S3 bucket with old versions and a lock | It holds the secrets of the two sign-in clients. Two people cannot change the cloud at the same moment |
+| `apply` takes the saved plan | What was read is what happens |
+| Only the office creates accounts | A stranger who signs up would be nobody here anyway, but would have a session |
+| Two user pools, not two groups in one | The pool decides whether somebody is a tenant. A wrong group can never cross that line |
+| No access keys for people | `aws login` gives keys that work for some minutes |
+| The photo bucket keeps no old versions | A deleted photo has to be gone |
+
+`pnpm cloud check` tries the promises of S3 that the photos depend on: one upload per link, no other type or size, nothing without a link, no uploads from other sites.
+
+Known limits: signing out of the app does not sign out of Cognito, so on a shared computer the next person can come back as the last one for up to an hour. Nobody has to use a second factor yet. Accounts have no address, so only the office can reset a password.
+
 ## Sign-in
 
 Two OpenID Connect providers, one for tenants and one for staff, through Auth.js: the authorization code flow with PKCE, state and nonce.
@@ -397,7 +413,7 @@ Two OpenID Connect providers, one for tenants and one for staff, through Auth.js
 
 In development, `/api/dev-idp` is a small provider that speaks the real protocol with invented people and no passwords. It does not exist in a production build, nor when `APP_ENV` is not `development`, and there is no way back to it if the real settings are missing.
 
-Known limits: a real provider has not been connected yet. A role that is taken away counts only with the next sign-in. There are no limits on how often somebody may ask. Tenancies have no dates, so a new tenant can see that there were tickets before, but not what was written.
+The real providers are two Amazon Cognito user pools. Known limits: a role that is taken away counts only with the next sign-in. There are no limits on how often somebody may ask. Tenancies have no dates, so a new tenant can see that there were tickets before, but not what was written.
 
 ## Links from the resident portal
 

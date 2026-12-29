@@ -23,6 +23,13 @@ next-env.d.ts
 AGENTS.md
 CLAUDE.md
 
+# Terraform. The lock file .terraform.lock.hcl is committed.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+
 # local state
 .data/
 .DS_Store

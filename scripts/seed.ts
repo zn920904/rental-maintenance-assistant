@@ -35,6 +35,10 @@ const MEMBERSHIPS = [
   { userId: "staff:vic", vendorId: VENDORS[1].id },
 ];
 
+// Real accounts have ids that nobody can choose. "tenants:ada=tenants:4f1c…,staff:maya=staff:9b2e…"
+// says who plays whom, and then only they get a home, a property or a company.
+const PEOPLE = process.env.SEED_PEOPLE && new Map(process.env.SEED_PEOPLE.split(",").map((pair) => pair.split("=") as [string, string]));
+
 async function main() {
   const { db } = await import("@/db/client");
   const { appliances, memberships, properties, units, vendors } = await import("@/db/schema");
@@ -48,8 +52,14 @@ async function main() {
     await db().insert(vendors).values({ ...vendor, trades: [...trades] }).onConflictDoUpdate({ target: vendors.id, set: { email: vendor.email } });
   }
   console.log(`${VENDORS.length} vendors`);
-  await db().insert(memberships).values(MEMBERSHIPS).onConflictDoNothing();
-  console.log(`${MEMBERSHIPS.length} memberships`);
+  const members = PEOPLE
+    ? MEMBERSHIPS.flatMap((membership) => {
+        const userId = PEOPLE.get(membership.userId);
+        return userId ? [{ ...membership, userId }] : [];
+      })
+    : MEMBERSHIPS;
+  if (members.length > 0) await db().insert(memberships).values(members).onConflictDoNothing();
+  console.log(`${members.length} memberships`);
   await db().$client.end(); // otherwise the script waits for the idle timeout
 }
 
