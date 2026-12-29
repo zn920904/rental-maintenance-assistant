@@ -1,0 +1,14 @@
+# Nothing gets into the image unless it is named here. So a new secret in this folder stays outside,
+# also when nobody thinks of this file.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!next.config.ts
+!tsconfig.json
+!drizzle
+!scripts/mail.ts
+!scripts/migrate.ts
+!scripts/seed.ts
+!scripts/worker.ts
+!src

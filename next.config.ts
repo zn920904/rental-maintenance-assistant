@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // A server with only the packages that it needs, for the container image
+  output: "standalone",
+  // The app has no pictures of its own, so the address that resizes pictures stays closed.
+  images: { unoptimized: true },
   headers: async () => [
     {
       // No other site may show our pages inside its own and steer the clicks.

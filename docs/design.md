@@ -366,6 +366,19 @@ A company that is asked and an office that has to act get mail. Sending it needs
 
 Known limits: while no worker runs, nobody gets mail, and only the start page of the manager shows it. Dead mail is in the log, but nothing raises an alarm yet. Mail that was sent can still bounce later, and nobody reads that. Mail is kept for ever.
 
+## Container image
+
+- **One image, three commands.** Web, worker and migration come from the same build, so they can never be different versions of the code.
+- **The migration is a job of its own.** It runs once before the new version starts, not at the start of every web server. A lock in Postgres makes two of them go one after another.
+- **The image has no settings.** The same image runs on a laptop and in the cloud. The server checks its settings when it starts and stops at once if one is missing.
+- **Files get in by name.** `.dockerignore` excludes everything and then lists what is needed, so a new file with a secret stays outside.
+- **The app does not own its files.** It runs as a user without rights to change the code.
+- **Stopping is normal.** Every deployment stops the old containers. The worker finishes its step first. If it is killed instead, its lease ends and another worker goes on.
+
+`scripts/check-image.sh` checks these points on the finished image, except the last sentence, which the database tests cover.
+
+Known limit: the image holds a library for resizing pictures that Next.js brings along and the app does not use, about 19 MB.
+
 ## Sign-in
 
 Two OpenID Connect providers, one for tenants and one for staff, through Auth.js: the authorization code flow with PKCE, state and nonce.

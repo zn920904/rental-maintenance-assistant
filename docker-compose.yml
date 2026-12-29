@@ -22,5 +22,45 @@ services:
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:8025:8025"
 
+  # The three below are the image that also runs in the cloud. They start only with --profile app.
+  # Nobody can sign in to this web server: a production build has no test users.
+  migrate:
+    profiles: [app]
+    build: .
+    image: &image rental-maintenance-assistant:local
+    command: ["node", "jobs/migrate.cjs"]
+    environment: &settings
+      APP_ENV: development
+      DATABASE_URL: postgres://rental:rental@postgres:5432/rental
+      MAIL_URL: smtp://mail:1025
+      DISPATCH_TIME_SCALE: ${DISPATCH_TIME_SCALE:-1}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    profiles: [app]
+    image: *image
+    environment: *settings
+    ports:
+      - "127.0.0.1:3002:3001" # 3001 belongs to pnpm dev
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3001/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    profiles: [app]
+    image: *image
+    command: ["node", "jobs/worker.cjs"]
+    environment: *settings
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
 volumes:
   pgdata:

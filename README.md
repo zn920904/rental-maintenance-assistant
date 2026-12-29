@@ -176,6 +176,18 @@ The hooks check the commit identity, secrets, personal strings, lint and the com
 
 Personal strings that must never be committed go one per line in `.git/info/denylist`. That file is local and is never part of a commit.
 
+## Container image
+
+One image holds the web server, the worker and the job that updates the database. Settings and secrets come from the environment, never from the image.
+
+```bash
+pnpm app:check   # builds the image and checks what is inside, how it starts and how it stops
+pnpm app:up      # builds it and starts web (port 3002), worker, Postgres and the mail inbox
+pnpm app:stop    # stops web and worker
+```
+
+On port 3002 nobody can sign in: a production build has no invented people, and there is no other identity provider yet. To try the worker from the image, use the pages of `pnpm dev` on port 3001. Both share one database. Stop `pnpm worker` first, or the two workers divide the work.
+
 ## AWS budget alerts
 
 ```bash
