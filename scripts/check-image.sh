@@ -30,6 +30,7 @@ inside() { docker run --rm "$image" "$@"; }
 check "the app does not run as root" test "$(inside id -u)" != 0
 check "the app cannot change its own files" test "$(inside sh -c 'touch /app/x 2>/dev/null && echo yes || echo no')" = no
 check "no .env file is inside" test -z "$(inside find /app -name '.env*' -not -path '*/node_modules/*')"
+check "the app can read the certificates of the database" inside grep -q "BEGIN CERTIFICATE" /app/rds-ca.pem
 check "no source or tests are inside" test "$(inside sh -c 'ls -d /app/src /app/tests /app/scripts 2>/dev/null | wc -l' | tr -d ' ')" = 0
 
 # A server with missing settings has to stop at once and say which one it needs.

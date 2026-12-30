@@ -380,6 +380,7 @@ const MISTAKES: [string, string, string, string][] = [
   ["write the answer of the mail server into the log", "src/mail/worker.ts", "[code ?? name, responseCode].filter(Boolean).join(\" \")", "String((err as Error).message)"],
   ["give every try of a mail another id", "src/mail/send.ts", "`<${id}@", "`<${crypto.randomUUID()}@"],
   ["send mail without encryption", "src/mail/send.ts", "APP_ENV !== \"development\"", "false"],
+  ["demand encryption inside one machine", "src/mail/send.ts", " && !LOOPBACK.includes(server.hostname)", ""],
   ["blame a mail for a wrong password", "src/mail/send.ts", "code === \"EENVELOPE\" && ", ""],
   ["never try a busy mailbox again", "src/mail/send.ts", " && (!responseCode || responseCode >= 500)", ""],
   ["wait for ever for a mail server", "src/mail/send.ts", "text }: Mail, limitMs = LIMIT_MS) {", "text }: Mail, _limitMs = LIMIT_MS, limitMs = 60_000) {"],

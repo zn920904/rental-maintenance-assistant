@@ -22,6 +22,8 @@ COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/dist/jobs ./jobs
 COPY --from=build /app/drizzle ./drizzle
+# Who signs the certificates of Amazon RDS in this region. Public, and used only if DATABASE_URL names it.
+ADD --chmod=644 https://truststore.pki.rds.amazonaws.com/us-east-2/us-east-2-bundle.pem ./rds-ca.pem
 USER node
 EXPOSE 3001
 CMD ["node", "server.js"]

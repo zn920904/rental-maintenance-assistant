@@ -63,6 +63,18 @@ describe("sending", () => {
     }
   });
 
+  test("outside development, only a server on this machine gets mail without encryption", async () => {
+    await start({}, { APP_ENV: "staging" });
+    await sendMail(MAIL);
+    expect(server.mails).toHaveLength(1);
+    // An address that also leads here, but does not say so
+    const elsewhere = server.url.replace("127.0.0.1", "0.0.0.0");
+    vi.mocked(config.env).mockReturnValue({ ...config.env(), MAIL_URL: elsewhere });
+    server.commands.length = 0;
+    await expect(sendMail(MAIL)).rejects.toThrow();
+    expect(server.commands).not.toContain("MAIL");
+  });
+
   test.each([
     ["the address does not exist", { RCPT: "550 no such user jobs@magic-city.example" }, true],
     ["the mailbox is busy", { RCPT: "451 try again" }, false],
@@ -91,13 +103,6 @@ describe("sending", () => {
     expect(error).toMatchObject({ code: expect.stringMatching(/ESOCKET|ECONNECTION|ECONNREFUSED/) });
     expect(error).not.toBeInstanceOf(MailRefusedError);
     await start();
-  });
-
-  test("outside development, nothing is sent without encryption", async () => {
-    await start({}, { APP_ENV: "production" });
-    await expect(sendMail(MAIL)).rejects.toThrow();
-    expect(server.commands).not.toContain("MAIL");
-    expect(server.mails).toEqual([]);
   });
 
   test("a server that says nothing is given up", async () => {

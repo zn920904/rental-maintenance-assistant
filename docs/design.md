@@ -391,9 +391,19 @@ Known limit: the image holds a library for resizing pictures that Next.js brings
 | No access keys for people | `aws login` gives keys that work for some minutes |
 | The photo bucket keeps no old versions | A deleted photo has to be gone |
 
+| CloudFront is the only way in. The load balancer and the database have no public address | Each part accepts only the one before it, by security group and not by address |
+| The servers have public addresses, but no open way in | A NAT gateway would cost more than everything else together |
+| Secrets are encrypted parameters. Terraform writes them without keeping them | They are in no plan, no state and no server description. The secrets of the two sign-in clients are the exception, because AWS creates them |
+| Three roles: one starts containers and reads secrets, one is for the web server, one for the worker | The web server can reach the photos and nothing else. The worker can reach nothing |
+| The connection to the database is `verify-full` | Encrypted is not enough. It must be the right server |
+| Servers start only after the migration has ended well | New code never meets old tables. The price is a short break with every new version |
+| The tag of an image comes from its content and cannot be used twice | A tag always means the same code, so going back is possible |
+| Mail goes to a catcher beside the worker | The companies are invented. Nobody should get mail from this environment |
+| The health check does not ask the database | If the database is away, replacing the servers would not bring it back |
+
 `pnpm cloud check` tries the promises of S3 that the photos depend on: one upload per link, no other type or size, nothing without a link, no uploads from other sites.
 
-Known limits: signing out of the app does not sign out of Cognito, so on a shared computer the next person can come back as the last one for up to an hour. Nobody has to use a second factor yet. Accounts have no address, so only the office can reset a password.
+Known limits: this is an environment to show the app, not to run it. There is one database in one zone without backups, and one server of each kind. Between CloudFront and the web server, the connection is private but not encrypted. Signing out of the app does not sign out of Cognito, so on a shared computer the next person can come back as the last one for up to an hour. Nobody has to use a second factor yet. Accounts have no address, so only the office can reset a password.
 
 ## Sign-in
 

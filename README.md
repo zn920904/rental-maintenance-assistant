@@ -190,22 +190,37 @@ On port 3002 nobody can sign in: a production build has no invented people, and 
 
 ## In AWS
 
-Terraform describes what the app needs in AWS. So far that is the part that stays when the app is switched off: a private bucket for photos and two Amazon Cognito user pools, one for tenants and one for staff. The servers and the database are not there yet.
+```mermaid
+flowchart LR
+  browser((Browser)) -->|HTTPS| cloudfront[CloudFront] --> lb[Internal load balancer] --> web[Web on ECS Fargate]
+  web --> db[(RDS Postgres)]
+  worker[Worker on ECS Fargate] --> db
+  browser -->|sign-in| cognito[Cognito]
+  browser -->|photos, signed links| s3[(S3)]
+  web --> claude[Claude API]
+  worker --> claude
+```
 
-Needs Terraform, the AWS CLI and an account in `us-east-2`.
+Terraform describes it in two parts. `infra/base` stays and is billed by use: photos, accounts, images. `infra/app` is billed by the hour, about eight cents, so it is built to look at the app and deleted afterwards.
+
+Needs Terraform, Docker, the AWS CLI and an account in `us-east-2`.
 
 ```bash
 aws login --region us-east-2   # sign in, for some hours
 pnpm cloud setup               # a bucket for the state of Terraform, then terraform init
-pnpm cloud plan                # shows what would change
+pnpm cloud plan                # shows what would change in infra/base
 pnpm cloud apply               # makes exactly these changes
 pnpm cloud people              # creates Ada, Maya, Vic and the others as real accounts
 pnpm cloud check               # tries the real storage and the real sign-in pages
 pnpm cloud dev                 # the app on this computer, with the real sign-in and storage
-pnpm cloud destroy             # deletes the accounts and the photos
+
+pnpm cloud push                # builds the image and stores it
+pnpm cloud plan-app            # shows what would be built in infra/app
+pnpm cloud up                  # builds it, prepares the database, starts the app and tries it
+pnpm cloud down                # deletes it and looks for leftovers
 ```
 
-`terraform -chdir=infra/base test` checks the rules without an AWS account. Passwords and ids of the accounts are kept in `.data/cloud`, which is never committed.
+`terraform -chdir=infra/base test` and `terraform -chdir=infra/app test` check the rules without an AWS account. Passwords and ids are kept in `.data/cloud`, which is never committed.
 
 ## AWS budget alerts
 

@@ -10,6 +10,9 @@ export class MailRefusedError extends Error {
   name = "MailRefusedError";
 }
 
+// A mail server in the same task or on the same laptop. What is sent there never reaches a network.
+const LOOPBACK = ["localhost", "127.0.0.1"];
+
 const LIMIT_MS = 10_000;
 // Longer than one try can last, so nobody else takes a mail that is being sent
 export const MAIL_LEASE_MS = 60_000;
@@ -21,8 +24,8 @@ export async function sendMail({ id, to, subject, text }: Mail, limitMs = LIMIT_
     host: server.hostname,
     port: Number(server.port) || (server.protocol === "smtps:" ? 465 : 587),
     secure: server.protocol === "smtps:",
-    // Outside development, nothing goes out without encryption.
-    requireTLS: APP_ENV !== "development",
+    // Outside development, nothing leaves this machine without encryption.
+    requireTLS: APP_ENV !== "development" && !LOOPBACK.includes(server.hostname),
     auth: server.username ? { user: decodeURIComponent(server.username), pass: decodeURIComponent(server.password) } : undefined,
     connectionTimeout: limitMs,
     greetingTimeout: limitMs,

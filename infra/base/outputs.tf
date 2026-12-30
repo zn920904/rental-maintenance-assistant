@@ -22,3 +22,7 @@ output "client_secrets" {
   value     = { for realm in local.realms : realm => aws_cognito_user_pool_client.app[realm].client_secret }
   sensitive = true
 }
+
+output "repository_url" {
+  value = aws_ecr_repository.app.repository_url
+}
