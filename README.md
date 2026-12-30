@@ -4,9 +4,9 @@ A tenant reports a problem at home. The app checks for danger, asks what is miss
 
 [![checks](https://github.com/zn920904/rental-maintenance-assistant/actions/workflows/checks.yml/badge.svg)](https://github.com/zn920904/rental-maintenance-assistant/actions/workflows/checks.yml)
 
-![38-second demo: a flood is reported while the worker is stopped, and a new worker still finds a plumber](https://github.com/user-attachments/assets/f3c67b74-6d16-43b0-9438-7ad321d53f84)
+![42-second demo: a flood is reported while the worker is stopped, and a new worker still finds a plumber](https://github.com/user-attachments/assets/696f19cd-37ca-4f28-be47-f622b75ba5a0)
 
-*38-second demo, on a laptop with the mock model. The worker is stopped before the report is sent, and a new one takes the job from the database. Waiting is cut out.*
+*42-second demo, on a laptop with the mock model. The worker is stopped before the report is sent, and a new one takes the job from the database. Waiting is cut out.*
 
 **Status:** a personal project that works from end to end, on a laptop and in AWS. The people, homes and companies are invented. The AWS environment is built for a demonstration and deleted afterwards, so there is no public address.
 
