@@ -407,6 +407,22 @@ Known limit: the image holds a library for resizing pictures that Next.js brings
 
 Known limits: this is an environment to show the app, not to run it. There is one database in one zone without backups, and one server of each kind. Between CloudFront and the web server, the connection is private but not encrypted. Signing out of the app does not sign out of Cognito, so on a shared computer the next person can come back as the last one for up to an hour. Nobody has to use a second factor yet. Accounts have no address, so only the office can reset a password.
 
+### Drills
+
+`pnpm cloud drill` stops a container on purpose and measures what follows. Measured on 29 December 2026, once each:
+
+| Stopped | Result |
+|---|---|
+| The only worker | A new one ran after 44 seconds. The emergency report of the drill reached the company once, and one mail was sent |
+| The only web server | 49 of 115 requests failed, and the app was away for 56 seconds |
+| One of two web servers | None of 117 requests failed |
+
+So a second web server is what removes the gap. One is still the default, because this environment is only on for a demonstration.
+
+What this does not show: the containers were stopped the normal way, with time to finish, and did not crash. There was one request per second, not real traffic. The database was not stopped, and it is still a single one.
+
+CloudFront keeps an error page for 10 seconds unless told otherwise. That would make every gap look longer, so error pages are not kept.
+
 ## Sign-in
 
 Two OpenID Connect providers, one for tenants and one for staff, through Auth.js: the authorization code flow with PKCE, state and nonce.

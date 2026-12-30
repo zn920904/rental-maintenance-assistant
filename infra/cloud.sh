@@ -15,6 +15,7 @@
 #   plan-app  shows what "up" would build, and builds nothing
 #   up        builds what the last plan-app showed, prepares the database, starts the app and tries it
 #   try       tries the app again
+#   drill     stops a server on purpose and measures: drill worker | drill web [number of servers]
 #   mail      shows how many mails wait, are sent or are dead
 #   logs      shows the last 15 minutes of the logs
 #   down      deletes everything that is billed by the hour, and looks for leftovers
@@ -283,6 +284,86 @@ up() {
   try
 }
 
+# The task of a service that runs, and is not the one given
+running_task() { # service [not this one]
+  local tasks
+  tasks="$(aws ecs list-tasks --cluster "$name" --service-name "$1" --desired-status RUNNING --query 'taskArns' --output text)"
+  [ -n "$tasks" ] && [ "$tasks" != None ] || return 0
+  # shellcheck disable=SC2086 # one argument for each task
+  aws ecs describe-tasks --cluster "$name" --tasks $tasks \
+    --query "tasks[?lastStatus=='RUNNING' && taskArn!='${2:-}'].taskArn | [0]" --output text | sed 's/^None$//'
+}
+
+stop_one() { # service
+  victim="$(running_task "$1")"
+  [ -n "$victim" ] || fail "there is no running $1. Run: pnpm cloud up"
+  aws ecs stop-task --cluster "$name" --task "$victim" --reason "drill" >/dev/null
+}
+
+drill_worker() {
+  local start answer
+  echo "Fill in an emergency report as Ada, but do not send it yet."
+  printf 'Press Enter to stop the worker: '
+  read -r answer
+  stop_one worker
+  start=$SECONDS
+  echo "      The worker is stopped. SEND THE REPORT NOW."
+  while [ -z "$(running_task worker "$victim")" ]; do
+    [ $((SECONDS - start)) -lt 300 ] || fail "no new worker after 5 minutes. Run: pnpm cloud logs"
+    sleep 2
+  done
+  echo "OK    a new worker runs after $((SECONDS - start)) seconds. Vic should get the job, once."
+}
+
+drill_web() { # number of servers
+  local url start now code last_bad=0 first_bad="" asked=0 bad=0 good_in_a_row=0 stopped=""
+  case "$1" in 1 | 2) ;; *) fail "the number of servers is 1 or 2" ;; esac
+  load_app_outputs
+  url="$(of url)"
+  aws ecs update-service --cluster "$name" --service web --desired-count "$1" >/dev/null
+  echo "      Waiting for $1 web server(s)."
+  aws ecs wait services-stable --cluster "$name" --services web
+  start=$SECONDS
+  while :; do
+    now=$((SECONDS - start))
+    # After ten good answers, one server is stopped.
+    if [ -z "$stopped" ] && [ "$asked" -ge 10 ]; then
+      [ "$bad" = 0 ] || fail "the app did not answer well before the drill"
+      stop_one web
+      stopped=$((SECONDS - start))
+      echo "      One of $1 is stopped. Asking once a second."
+    fi
+    code="$(curl -s -o /dev/null -m 5 -w '%{http_code}' "$url/api/status" || true)"
+    asked=$((asked + 1))
+    if [ "$code" = 200 ]; then
+      good_in_a_row=$((good_in_a_row + 1))
+    else
+      bad=$((bad + 1))
+      good_in_a_row=0
+      [ -n "$first_bad" ] || first_bad=$now
+      last_bad=$((SECONDS - start))
+    fi
+    # Long enough for the new server to take over, and for the old one to be forgotten
+    if [ -n "$stopped" ] && [ $((now - stopped)) -ge 120 ] && [ "$good_in_a_row" -ge 20 ]; then break; fi
+    [ "$now" -lt 600 ] || fail "the app did not come back in 10 minutes. Run: pnpm cloud logs"
+    sleep 1
+  done
+  if [ "$bad" = 0 ]; then
+    echo "OK    $1 server(s), one stopped: $asked requests, none failed"
+  else
+    echo "OK    $1 server(s), one stopped: $asked requests, $bad failed, away for $((last_bad - first_bad)) seconds"
+  fi
+  if [ "$1" != 1 ]; then aws ecs update-service --cluster "$name" --service web --desired-count 1 >/dev/null; fi
+}
+
+drill() {
+  case "${1:-}" in
+    worker) drill_worker ;;
+    web) drill_web "${2:-1}" ;;
+    *) fail "usage: pnpm cloud drill worker | pnpm cloud drill web [1 or 2]" ;;
+  esac
+}
+
 leftovers() {
   local failed=0
   none() { # what, number found
@@ -342,6 +423,7 @@ case "${1:-}" in
   plan-app) signed_in; plan_app ;;
   up) signed_in; up ;;
   try) signed_in; try ;;
+  drill) signed_in; drill "${2:-}" "${3:-}" ;;
   mail) signed_in; load_app_outputs; job mail ;;
   logs) signed_in; aws logs tail "/$name/app" --since 15m --format short | masked ;;
   down) signed_in; down ;;

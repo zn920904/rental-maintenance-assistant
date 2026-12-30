@@ -221,6 +221,7 @@ pnpm cloud dev                 # the app on this computer, with the real sign-in
 pnpm cloud push                # builds the image and stores it
 pnpm cloud plan-app            # shows what would be built in infra/app
 pnpm cloud up                  # builds it, prepares the database, starts the app and tries it
+pnpm cloud drill web 2         # stops one of two web servers and counts failed requests
 pnpm cloud down                # deletes it and looks for leftovers
 ```
 

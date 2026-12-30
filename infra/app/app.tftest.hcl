@@ -63,6 +63,13 @@ run "nothing_is_open" {
   }
 }
 
+run "errors" {
+  assert {
+    condition     = alltrue([for error in aws_cloudfront_distribution.main.custom_error_response : error.error_caching_min_ttl == 0])
+    error_message = "One person could get the error page of another one."
+  }
+}
+
 run "secrets" {
   assert {
     condition = alltrue([

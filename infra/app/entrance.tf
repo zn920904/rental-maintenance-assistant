@@ -113,6 +113,17 @@ resource "aws_cloudfront_distribution" "main" {
     compress               = true
   }
 
+  # Otherwise CloudFront repeats an error for ten seconds, to everybody who asks for the same address:
+  # also after the server is back, and also to somebody who may see what the last one may not.
+  dynamic "custom_error_response" {
+    for_each = toset([400, 403, 404, 405, 500, 502, 503, 504])
+
+    content {
+      error_code            = custom_error_response.value
+      error_caching_min_ttl = 0
+    }
+  }
+
   restrictions {
     geo_restriction {
       restriction_type = "none"
