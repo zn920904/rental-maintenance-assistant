@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { formatTime } from "@/domain/format-time";
 import { redactPrivate } from "@/domain/redact";
 import type { Room } from "@/domain/rooms";
 import type { BriefAudience, Category, Severity, Trigger } from "@/domain/types";
@@ -16,6 +17,7 @@ type Ticket = {
   category: Category;
   severity: Severity;
   triggers: Trigger[];
+  timeZone: string;
   reports: { room: Room | null; description: string; reportedAt: Date }[];
 };
 
@@ -80,7 +82,9 @@ export async function writeBrief(
   try {
     const chat = await getChat();
     // Same facts, prompt and model: the stored brief is still valid. Any change gives a new key.
-    const question = JSON.stringify(facts);
+    // With the time on the clocks of the home, because the model repeats what it reads.
+    const reports = facts.reports.map((r) => ({ ...r, reportedAt: formatTime(r.reportedAt, ticket.timeZone) }));
+    const question = JSON.stringify({ ...facts, reports });
     const key = createHash("sha256")
       .update(JSON.stringify([ticket.id, audience, prompt.version, chat.modelId, question]))
       .digest("hex");

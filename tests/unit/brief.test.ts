@@ -11,6 +11,7 @@ const ticket = (...texts: string[]) => ({
   category: "plumbing" as const,
   severity: "routine" as const,
   triggers: [],
+  timeZone: "America/Chicago",
   reports: texts.map((description, i) => ({
     description,
     room: "kitchen" as const,
@@ -44,6 +45,13 @@ describe("each audience gets its own facts", () => {
 
   test("a manager sees the full text", () => {
     expect(factsFor("manager", private_).reports[0].text).toContain("205-555-0100");
+  });
+
+  test("the model reads the time on the clocks of the home", async () => {
+    const { chat, sent } = fakeBedrock(() => briefAnswer(BRIEF));
+    await setup().run(ticket("Tap drips"), "vendor", chat);
+    // Midnight UTC on January 1 is still the old year in Alabama.
+    expect(sent[0].messages[0].content[0].text).toMatch(/Dec 31, 2025, 6:00\sPM/);
   });
 
   test("only chosen fields are passed on, not the whole ticket", () => {

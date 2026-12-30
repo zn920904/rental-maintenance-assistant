@@ -11,6 +11,7 @@ fail() { printf 'FAIL  %s\n' "$1"; failed=1; }
 
 # git var reports the identity a commit would really use, including environment overrides.
 for who in AUTHOR COMMITTER; do
+  [ -n "${GITHUB_ACTIONS:-}" ] && break # nobody commits there
   ident="$(git var "GIT_${who}_IDENT" 2>/dev/null)"
   case "$ident" in
     "$expected_name <$expected_email> "*) ;;
@@ -62,7 +63,7 @@ $hits"
     printf '%s\n' "$files" | grep -qiF -e "$word" && fail "denylisted text in a file name"
     if [ $# -gt 0 ] && grep -qiF -e "$word" "$1"; then fail "denylisted text in the commit message"; fi
   done < "$denylist"
-else
+elif [ -z "${GITHUB_ACTIONS:-}" ]; then # the list is personal, so it is on the laptop only
   fail "$denylist is missing or empty; add personal strings, one per line"
 fi
 

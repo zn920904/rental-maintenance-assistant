@@ -52,6 +52,7 @@ const MISTAKES: [string, string, string, string][] = [
   ["log the model's raw answer", "src/ai/errors.ts", 'new AiCallError("invalid_output", { name: err.name })', 'new AiCallError("invalid_output", { name: err.name + ("text" in err ? err.text : "") })'],
   ["allow the mock model in production", "src/config/env.ts", 'env.APP_ENV !== "development" && env.AI_PROVIDER === "mock"', "false"],
   ["give a vendor the tenant's phone number", "src/ai/brief.ts", 'audience === "vendor" ? redactPrivate', 'audience !== "vendor" ? redactPrivate'],
+  ["tell a company the time in UTC", "src/ai/brief.ts", "formatTime(r.reportedAt, ticket.timeZone)", "r.reportedAt"],
   ["keep an old brief after a prompt change", "src/ai/brief.ts", "ticket.id, audience, prompt.version, chat.modelId", "ticket.id, audience, chat.modelId"],
   ["keep an old brief after a new report", "src/ai/brief.ts", "chat.modelId, question]", "chat.modelId]"],
   ["pay for the same brief twice", "src/ai/brief.ts", "if (stored) return", "if (false) return"],

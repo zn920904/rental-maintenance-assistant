@@ -3,6 +3,7 @@ import { getChatModel } from "@/ai/model";
 import { signedIn } from "@/auth/signed-in";
 import { requireTicket } from "@/db/access";
 import { briefStore } from "@/db/briefs";
+import { getHome } from "@/db/homes";
 import { getTicket } from "@/db/tickets";
 import { onlyAllow, route } from "@/http/handler";
 import { idFrom } from "@/http/input";
@@ -16,8 +17,9 @@ export const GET = route(async (_req, { params }: Ctx, requestId) => {
   // The account decides what is in the brief. A vendor cannot ask for the one of the manager.
   const audience = user.role === "manager" ? "manager" : "vendor";
   const ticket = await getTicket(ticketId);
+  const { timeZone } = await getHome(ticket.unitId);
   const result = await writeBrief(
-    ticket,
+    { ...ticket, timeZone },
     audience,
     getChatModel,
     briefStore,

@@ -170,6 +170,10 @@ pnpm test:mutation   # puts known mistakes into the code and expects a test to f
 
 After an intended prompt change, read the failing diff first. Then accept it with `pnpm vitest run --project unit -u` and commit the prompt file. The tables of transitions work the same way.
 
+## Checks on GitHub
+
+Every push runs `.github/workflows/checks.yml` on a clean machine: types, lint and all tests with a real Postgres, the finished container image, and the Terraform rules. It has no secrets and cannot reach the cloud, so it can neither cost money nor change anything there. Deploying stays a decision of a person: `pnpm cloud up`.
+
 ## Repository checks
 
 The hooks check the commit identity, secrets, personal strings, lint and the commit message. A push also runs the type check and the unit tests.

@@ -96,6 +96,11 @@ resource "aws_ecs_task_definition" "worker" {
       image            = "ghcr.io/axllent/mailpit:latest"
       essential        = true
       logConfiguration = local.logs["mail"]
+      # Only for the worker beside it, not for the network
+      environment = [
+        { name = "MP_SMTP_BIND_ADDR", value = "127.0.0.1:1025" },
+        { name = "MP_UI_BIND_ADDR", value = "127.0.0.1:8025" },
+      ]
     },
   ])
 }

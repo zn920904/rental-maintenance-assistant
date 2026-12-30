@@ -278,6 +278,8 @@ A prompt is composed from small named parts in a fixed order: who, to whom, the 
 
 Known limits: names and addresses in a tenant's text are not recognized, so a vendor's brief may still contain them. A removed code or phone number can be a false alarm, such as a long serial number.
 
+The model gets the time of a report as the clocks of the home show it. It repeats what it reads, and a company cannot do much with UTC.
+
 ## Cost responsibility
 
 The model reports evidence. Rules written as data make the decision, and the rule version is stored with it.
@@ -398,7 +400,7 @@ Known limit: the image holds a library for resizing pictures that Next.js brings
 | The connection to the database is `verify-full` | Encrypted is not enough. It must be the right server |
 | Servers start only after the migration has ended well | New code never meets old tables. The price is a short break with every new version |
 | The tag of an image comes from its content and cannot be used twice | A tag always means the same code, so going back is possible |
-| Mail goes to a catcher beside the worker | The companies are invented. Nobody should get mail from this environment |
+| Mail goes to a catcher beside the worker, which only the worker can reach | The companies are invented. Nobody should get mail from this environment |
 | The health check does not ask the database | If the database is away, replacing the servers would not bring it back |
 
 `pnpm cloud check` tries the promises of S3 that the photos depend on: one upload per link, no other type or size, nothing without a link, no uploads from other sites.

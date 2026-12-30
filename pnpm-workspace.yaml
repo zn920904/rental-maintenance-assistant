@@ -2,3 +2,6 @@ allowBuilds:
   esbuild: false
   sharp: false
   unrs-resolver: false
+overrides:
+  # drizzle-kit brings a loader that asks for an old esbuild with a known weakness.
+  "@esbuild-kit/core-utils>esbuild": 0.25.12

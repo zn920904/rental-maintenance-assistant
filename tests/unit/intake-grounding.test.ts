@@ -79,7 +79,7 @@ describe("prompt cache", () => {
 
   test("a brief is a single call, so it does not pay for writing a cache", async () => {
     const fake = fakeBedrock(() => briefAnswer({ headline: "a", summary: "b", openQuestions: [] }));
-    const ticket = { id: "1", category: "plumbing" as const, severity: "routine" as const, triggers: [], reports: [] };
+    const ticket = { id: "1", category: "plumbing" as const, severity: "routine" as const, triggers: [], timeZone: "America/Chicago", reports: [] };
     const store = { find: async () => undefined, save: async () => {} };
     await writeBrief(ticket, "vendor", async () => fake.chat, store, () => {});
     expect(fake.sent[0].system).toHaveLength(1);

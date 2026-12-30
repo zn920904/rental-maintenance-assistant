@@ -5,6 +5,7 @@ import { getChatModel } from "@/ai/model";
 import { env } from "@/config/env";
 import { briefStore } from "@/db/briefs";
 import { claimDispatch, expireOffer, giveUp, offerToNext, retryLater, saveSummary, type Claim } from "@/db/dispatches";
+import { getHome } from "@/db/homes";
 import { getTicket } from "@/db/tickets";
 import { MAX_ATTEMPTS, retryDelayMs, summaryAttempts } from "@/domain/dispatch";
 import { describeForLog } from "@/http/handler";
@@ -41,9 +42,10 @@ export async function workOnce(ticketId?: string) {
 // Companies read a short text instead of all reports. Without it they get the job all the same.
 async function summarize(claim: Claim) {
   const ticket = await getTicket(claim.ticketId);
+  const { timeZone } = await getHome(ticket.unitId);
   let failure: AiCallError | undefined;
   const { brief } = await writeBrief(
-    ticket,
+    { ...ticket, timeZone },
     "vendor",
     getChatModel,
     briefStore,
