@@ -20,20 +20,13 @@ A **report** is one message from a tenant. A **ticket** is one problem that need
 
 ## One request, end to end
 
-| # | Step | Layers |
-|---|---|---|
-| 1 | The tenant opens the app from the resident portal. A single-use code is exchanged for a session; the URL carries no personal data. | frontend, identity, app data |
-| 2 | The tenant answers five yes/no safety questions, then describes the problem. | frontend |
-| 3 | Emergency rules run on the answers and the text. A match skips the model: show safety instructions, open an emergency work order, page the manager. | app data, integration |
-| 4 | Photos upload to a private quarantine bucket. A worker re-encodes them without metadata and only then makes them readable. | files, integration |
-| 5 | The server loads the unit, its appliances and warranty dates. | system of record, app data |
-| 6 | The model reads the text and clean photos, and returns structured facts: category, component, visible cause, missing information. | AI |
-| 7 | The server looks for an open issue on the same unit. A repeat report is attached to it instead of creating a second one. | app data |
-| 8 | Rules decide cost responsibility and response deadlines from the facts. | app data |
-| 9 | The tenant confirms the summary. The work order is created with an idempotency key. | app data, system of record |
-| 10 | A vendor with the right trade is offered; the tenant picks a slot, held briefly while they confirm. | app data |
-| 11 | Events notify all three parties. A scheduled check escalates anything about to miss a deadline. | integration |
-| 12 | Every step is logged and measured: latency, tokens, cost, rule outcomes, missed deadlines. | observability, cloud |
+1. The tenant signs in, or comes from the resident portal with a link that works once.
+2. The tenant answers five yes/no safety questions, then describes the problem.
+3. Emergency rules run on the answers and the text. A match skips the model: the tenant gets safety advice and sends an emergency report.
+4. Otherwise the model asks for what is missing and writes a draft. Photos go straight to the storage, are checked there and only then read by the model.
+5. The tenant confirms the draft. Rules set severity and deadlines, and a report of a problem that is already open joins its ticket.
+6. An emergency looks for a company by itself. For any other ticket, the tenant picks a time, or a manager starts the search.
+7. Companies and the office get mail when they have to do something. The ticket keeps a history of every step.
 
 ## Emergency rules
 
@@ -508,11 +501,11 @@ Queries are scoped by role in one data-access layer, and responses are built fro
 
 ## Photo privacy
 
-- Re-encode every image and drop all metadata, including EXIF and GPS. Check file type by content, not extension.
-- The original is deleted after successful processing. Unprocessed files expire automatically.
-- Only clean images reach the model, managers or vendors, through short-lived URLs.
-- Faces, documents and screens can still appear in a clean image. Flag them for blurring before a vendor sees the photo.
-- Logs hold media IDs, never image content or message text.
+- Place, time and device are removed in the browser. The server checks the stored file by its content, not its name, and deletes what fails.
+- Only checked photos reach the model, managers or vendors, through links that end after five minutes.
+- Logs hold ids of photos, never a photo or what a tenant wrote.
+
+Known limit: faces, documents and screens can still appear in a checked photo. Nothing looks for them yet.
 
 ## No double dispatch
 
@@ -526,21 +519,11 @@ An emergency never waits for the tenant's answer. It joins the open ticket, rais
 
 Known limit: two reports of the same problem under different categories are not matched.
 
-## Data ownership
+## Where data lives
 
-| Data | Source of truth | Copies |
-|---|---|---|
-| Conversations, photo metadata, submission attempts | Postgres | none |
-| Rule tables and decisions | Repository (rules), Postgres (decisions) | Work order holds the outcome |
-| Units, tenants, appliances, work orders | Salesforce | Postgres: IDs and the fields needed for scoping |
-| Appointments and holds | Postgres | Salesforce: confirmed time |
-| Photos | S3 | none |
-| Rate limits, cache | Redis | rebuildable |
-
-## Production rules
-
-1. **The model reports, the server decides.** A persuasive message must not turn tenant damage into normal wear.
-2. **A 200 is not always success.** A work order counts as created only after the response body has been checked.
-3. **Never blindly retry an unsafe write.** After a timeout, look up the idempotency key before creating again, or two plumbers arrive.
-4. **No personal data in URLs.** A link sent to a vendor must not contain a tenant's name, address or phone number.
-5. **Test the alarms.** Force a missed deadline in a test environment and confirm the manager is paged.
+| Data | Place |
+|---|---|
+| Tickets, conversations, visits, searches, mail and their history | Postgres |
+| Photos | S3. Postgres has their ids and hashes |
+| Passwords | The identity providers. The app never sees them |
+| Emergency rules, deadlines and prompts | This repository. A ticket keeps a copy of the rule that was used |
